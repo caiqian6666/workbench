@@ -1,0 +1,316 @@
+/* 工作台 · 数据与设置：数据文件状态 / 备份 / 恢复 / 清空 / 外观 */
+
+import { store, COLLECTIONS, emptyState, normalize } from '../store.js';
+import { esc, today, fmtCN, nf, pad2 } from '../util.js';
+import { openModal, confirmDanger, toast } from '../ui.js';
+
+const LABELS = {
+  dayPlans: '今日计划', todos: '待办', memos: '备忘',
+  contents: '选题', publishStats: '发布数据', accounts: '账号',
+  projects: '项目', tasks: '任务', devLogs: '开发日志',
+  clients: '客户', sessions: '咨询记录',
+  fitnessPlan: '训练计划', workouts: '训练记录', bodyMetrics: '身体数据',
+  meals: '饮食记录', foodLibrary: '常用食物',
+  games: '游戏', playLogs: '时长记录', leisure: '放松清单',
+};
+
+let meta = null;
+let backups = null;
+let lastBackupFile = null;
+
+async function fetchMeta() {
+  try { meta = await (await fetch('/api/meta', { cache: 'no-store' })).json(); } catch { meta = null; }
+}
+async function fetchBackups() {
+  try { backups = (await (await fetch('/api/backups', { cache: 'no-store' })).json()).files || []; } catch { backups = []; }
+}
+
+export function buildBackupJson() {
+  return JSON.stringify(store.state, null, 2);
+}
+
+function download(filename, text) {
+  const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 200);
+}
+
+function sizeText(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  return (n / 1024 / 1024).toFixed(2) + ' MB';
+}
+
+function countsRow() {
+  return COLLECTIONS.map(c => {
+    const n = (store.state[c] || []).length;
+    return `<div class="stat"><b>${n}</b><span>${LABELS[c] || c}</span></div>`;
+  }).join('');
+}
+
+function backupRows() {
+  if (!backups) return '<div class="row row-static"><span class="row-sub">读取中…</span></div>';
+  if (!backups.length) return '<div class="row row-static"><span class="row-sub">还没有备份文件</span></div>';
+  return backups.slice(0, 10).map(b => `<div class="row row-static">
+    <span class="row-main">
+      <span class="row-title mono">${esc(b.name)}</span>
+      <span class="row-sub">${esc(String(b.time).replace('T', ' '))} · ${sizeText(b.size)}</span>
+    </span>
+    <span class="row-actions" style="opacity:1">
+      <button class="btn btn-sm" type="button" data-act="restore-backup" data-name="${esc(b.name)}">恢复到此版本</button>
+    </span>
+  </div>`).join('');
+}
+
+function paint(el) {
+  const s = store.state;
+  const theme = s.settings?.theme || 'auto';
+  const totalItems = COLLECTIONS.reduce((a, c) => a + (s[c] || []).length, 0);
+
+  el.innerHTML = `<div class="view-inner">
+    <div class="page-head">
+      <h2>数据与设置</h2>
+      <span class="page-sub">数据只存在这台电脑上</span>
+    </div>
+
+    <div class="stack">
+      <section class="card">
+        <div class="card-hd"><h3>数据状态</h3><div class="spacer"></div>
+          <span class="hint">${meta ? (meta.exists ? '已落盘' : '文件尚未创建') : '读取中…'}</span></div>
+        <div class="card-bd">
+          <dl class="kv">
+            <dt>数据文件</dt>
+            <dd class="mono" id="data-path">${esc(meta?.dataFile || '—')}</dd>
+            <dt>文件大小</dt>
+            <dd>${meta ? sizeText(meta.size) : '—'}</dd>
+            <dt>最后写入</dt>
+            <dd>${store.lastSavedAt ? esc(String(store.lastSavedAt).replace('T', ' ')) : (meta?.mtime ? esc(String(meta.mtime).replace('T', ' ')) : '—')}</dd>
+            <dt>备份目录</dt>
+            <dd class="mono">${esc(meta?.backupDir || '—')}</dd>
+          </dl>
+          <div class="stat-row mt-16">${countsRow()}</div>
+          <p class="text-xs text-faint mt-12">共 ${totalItems} 条记录 · 备份与导出都在本机，不会上传任何地方</p>
+        </div>
+        <div class="card-ft flex gap-8">
+          <button class="btn" type="button" data-act="copy-path">复制数据文件路径</button>
+          <button class="btn" type="button" data-act="open-folder">打开数据文件夹</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-hd"><h3>备份与恢复</h3><div class="spacer"></div>
+          <span class="hint">${backups ? backups.length + ' 份备份' : '读取中…'}</span></div>
+        <div class="card-bd flex gap-8 flex-wrap">
+          <button class="btn btn-primary" type="button" data-act="backup-now">立即备份</button>
+          <button class="btn" type="button" data-act="export">导出备份文件</button>
+          <button class="btn" type="button" data-act="import">从文件恢复</button>
+          <button class="btn" type="button" data-act="open-folder">打开所在文件夹</button>
+          <input type="file" id="import-file" accept=".json,application/json" class="hidden">
+        </div>
+        <div class="card-bd flush">
+          ${backupRows()}
+        </div>
+        ${lastBackupFile ? `<div class="card-ft text-sm text-muted">刚生成的备份：<span class="mono">${esc(lastBackupFile)}</span></div>` : ''}
+      </section>
+
+      <section class="card">
+        <div class="card-hd"><h3>外观</h3></div>
+        <div class="card-bd">
+          <div class="seg">
+            <button type="button" class="${theme === 'auto' ? 'on' : ''}" data-act="theme" data-theme="auto">跟随系统</button>
+            <button type="button" class="${theme === 'light' ? 'on' : ''}" data-act="theme" data-theme="light">浅色</button>
+            <button type="button" class="${theme === 'dark' ? 'on' : ''}" data-act="theme" data-theme="dark">深色</button>
+          </div>
+          <p class="text-xs text-faint mt-12">主题会写进数据文件，下次打开还是这个。</p>
+        </div>
+      </section>
+
+      <section class="card danger-zone">
+        <div class="card-hd"><h3 class="text-danger">清空全部数据</h3></div>
+        <div class="card-bd">
+          <p class="text-sm text-muted mb-12">清空前会自动备份一份，但清空后页面上的东西都会消失，请确认真的不需要了。</p>
+          <button class="btn btn-danger" type="button" data-act="clear-all">清空全部数据…</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-hd"><h3>关于</h3></div>
+        <div class="card-bd text-sm text-muted">
+          <p>工作台 v1.0 · 个人自用的本地工作生活 App。</p>
+          <p class="mt-8">启动：双击 <span class="mono">serve.bat</span>，浏览器打开 <span class="mono">http://127.0.0.1:8787</span>；关闭那个命令行窗口即停止服务。</p>
+          <p class="mt-8">数据：全部写在 <span class="mono">data.json</span>，备份在同一目录的 <span class="mono">backups\\</span> 里。换电脑时把 <span class="mono">data.json</span> 拷过去即可。</p>
+          <p class="mt-8">注意：同时只开一个标签页，多开不会自动同步。</p>
+        </div>
+      </section>
+    </div>
+  </div>`;
+
+  bind(el);
+}
+
+function bind(el) {
+  /* 主题 */
+  el.querySelectorAll('[data-act="theme"]').forEach(b => b.addEventListener('click', () => {
+    const mode = b.dataset.theme;
+    store.update(s => { s.settings.theme = mode; }, { silent: true });
+    applyThemeLocal(mode);
+    paint(el);
+    toast('主题已切换');
+  }));
+
+  /* 备份 */
+  el.querySelectorAll('[data-act="backup-now"]').forEach(b => b.addEventListener('click', async () => {
+    b.disabled = true;
+    try {
+      await store.flush();
+      const r = await (await fetch('/api/backup', { method: 'POST' })).json();
+      if (!r.ok) throw new Error(r.error || '备份失败');
+      lastBackupFile = r.file;
+      toast(`已备份：${r.file}`);
+      await fetchBackups();
+      paint(el);
+    } catch (e) {
+      toast('备份失败：' + e.message);
+    } finally {
+      b.disabled = false;
+    }
+  }));
+
+  el.querySelectorAll('[data-act="open-folder"]').forEach(b => b.addEventListener('click', async () => {
+    try { await fetch('/api/open-folder', { method: 'POST' }); toast('已打开数据文件夹'); }
+    catch { toast('打不开文件夹'); }
+  }));
+
+  el.querySelectorAll('[data-act="copy-path"]').forEach(b => b.addEventListener('click', async () => {
+    const path = meta?.dataFile || '';
+    try { await navigator.clipboard.writeText(path); toast('路径已复制'); }
+    catch { toast('复制失败，请手动选中上面的路径'); }
+  }));
+
+  /* 导出 */
+  el.querySelectorAll('[data-act="export"]').forEach(b => b.addEventListener('click', async () => {
+    await store.flush();
+    const d = new Date();
+    const name = `工作台备份-${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}.json`;
+    download(name, buildBackupJson());
+    toast('已导出 ' + name);
+  }));
+
+  /* 从文件恢复 */
+  const fileInput = el.querySelector('#import-file');
+  el.querySelectorAll('[data-act="import"]').forEach(b => b.addEventListener('click', () => fileInput.click()));
+  fileInput.addEventListener('change', async () => {
+    const f = fileInput.files?.[0];
+    if (!f) return;
+    const text = await f.text();
+    let parsed = null;
+    try { parsed = JSON.parse(text); } catch { toast('这个文件不是合法的 JSON'); fileInput.value = ''; return; }
+    if (!parsed || typeof parsed !== 'object' || (!parsed.version && !Array.isArray(parsed.memos) && !Array.isArray(parsed.todos))) {
+      toast('这个文件不像是工作台的备份');
+      fileInput.value = '';
+      return;
+    }
+    const count = COLLECTIONS.reduce((a, c) => a + (Array.isArray(parsed[c]) ? parsed[c].length : 0), 0);
+    const m = openModal({
+      title: '确认从备份恢复',
+      body: `<p>文件里有 <b>${count}</b> 条记录，导出时间 ${esc(parsed.updatedAt ? String(parsed.updatedAt).replace('T', ' ') : '未知')}。</p>
+        <p class="mt-8 text-danger">恢复会覆盖当前全部数据（会先自动备份一份）。</p>
+        <label class="check mt-12"><input type="checkbox" id="confirm-import"> 我确认覆盖当前数据</label>`,
+      actions: [
+        { label: '取消' },
+        {
+          label: '恢复', kind: 'danger', id: 'do-import', disabled: true, run: async () => {
+            await doRestore(parsed);
+            fileInput.value = '';
+          },
+        },
+      ],
+    });
+    const chk = m.el.querySelector('#confirm-import');
+    const btn = m.el.querySelector('#do-import');
+    chk.addEventListener('change', () => { btn.disabled = !chk.checked; });
+  });
+
+  /* 备份历史恢复 */
+  el.querySelectorAll('[data-act="restore-backup"]').forEach(b => b.addEventListener('click', async () => {
+    const name = b.dataset.name;
+    const m = openModal({
+      title: '恢复到此版本',
+      body: `<p>将把数据替换成备份 <span class="mono">${esc(name)}</span> 的内容。</p>
+        <p class="mt-8 text-danger">当前数据会先自动备份一份，然后被覆盖。</p>
+        <label class="check mt-12"><input type="checkbox" id="confirm-restore"> 我确认覆盖</label>`,
+      actions: [
+        { label: '取消' },
+        {
+          label: '恢复', kind: 'danger', id: 'do-restore', disabled: true, run: async () => {
+            const r = await (await fetch('/api/restore', { method: 'POST', body: JSON.stringify({ name }) })).json();
+            if (!r.ok) throw new Error(r.error || '恢复失败');
+            await reloadAll();
+            toast('已恢复：' + name);
+          },
+        },
+      ],
+    });
+    const chk = m.el.querySelector('#confirm-restore');
+    const btn = m.el.querySelector('#do-restore');
+    chk.addEventListener('change', () => { btn.disabled = !chk.checked; });
+  }));
+
+  /* 清空 */
+  el.querySelectorAll('[data-act="clear-all"]').forEach(b => b.addEventListener('click', async () => {
+    const yes = await confirmDanger({
+      title: '清空全部数据',
+      text: '这会删除所有模块的数据，并且无法撤销（会先自动备份一份）。',
+      expectWord: '清空',
+      okText: '确认清空',
+    });
+    if (!yes) return;
+    await store.flush();
+    await fetch('/api/backup', { method: 'POST' });
+    const empty = emptyState();
+    empty.settings = { ...store.state.settings };
+    store.replaceAll(empty);
+    await store.flush();
+    await fetchBackups();
+    toast('已清空，备份还在 backups 目录里');
+    paint(el);
+  }));
+}
+
+async function doRestore(parsed) {
+  await store.flush();
+  await fetch('/api/backup', { method: 'POST' });     // 保护性备份
+  store.replaceAll(normalize(parsed));
+  await store.flush();
+  toast('已恢复');
+  location.hash = '#/home';
+  setTimeout(() => location.reload(), 150);
+}
+
+async function reloadAll() {
+  await store.load();
+  await fetchMeta();
+  await fetchBackups();
+  location.hash = '#/home';
+  location.reload();
+}
+
+function applyThemeLocal(mode) {
+  const dark = mode === 'dark' || (mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.dataset.themeMode = mode;
+}
+
+export default {
+  render(el) {
+    paint(el);
+    if (!meta) fetchMeta().then(() => { if (document.getElementById('view').contains(el)) paint(el); });
+    if (!backups) fetchBackups().then(() => { if (document.getElementById('view').contains(el)) paint(el); });
+  },
+};

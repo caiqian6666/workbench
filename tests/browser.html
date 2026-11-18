@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>工作台 · 浏览器测试</title>
+<style>body{font:13px/1.5 Consolas,monospace;padding:12px}pre{white-space:pre-wrap}</style>
+</head>
+<body>
+<pre id="out">pending</pre>
+<script type="module">
+const q = new URLSearchParams(location.search);
+const suite = q.get('suite') || 'boot';
+try {
+  const mod = await import(`/tests/suites/${suite}.js?v=${Date.now()}`);
+  const checks = await mod.run(q);
+  document.getElementById('out').textContent = 'RESULT:' + JSON.stringify(checks);
+} catch (e) {
+  document.getElementById('out').textContent = 'ERROR:' + String((e && e.stack) || e);
+}
+</script>
+</body>
+</html>

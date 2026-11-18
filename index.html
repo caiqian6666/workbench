@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工作台</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+  <aside class="nav">
+    <div class="brand">
+      <span class="brand-mark">台</span>
+      <span class="brand-text">工作台</span>
+    </div>
+    <nav class="nav-body" id="nav-list"></nav>
+    <div class="nav-foot" id="nav-foot"></div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <h1 class="topbar-title" id="page-title">首页总览</h1>
+      <div class="topbar-spacer"></div>
+      <div class="topbar-date" id="today-label"></div>
+      <button class="save-now" id="save-now" type="button" title="立即保存（Ctrl+S）">保存</button>
+      <div class="save-indicator" id="save-indicator" data-state="idle" title="数据保存状态">
+        <span class="save-dot"></span><span class="save-text">已保存</span>
+      </div>
+    </header>
+
+    <div class="alert-bar" id="alert-bar" hidden>
+      <span id="alert-text"></span>
+      <button class="alert-act" id="alert-act" type="button" hidden>重试</button>
+      <button class="alert-close" id="alert-close" type="button" aria-label="关闭">×</button>
+    </div>
+
+    <main id="view" class="view"></main>
+  </div>
+</div>
+
+<div id="layer"></div>
+<div id="toast-wrap" class="toast-wrap"></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

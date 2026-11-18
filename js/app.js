@@ -1,0 +1,312 @@
+/* 工作台 · 应用外壳：导航、路由、主题、保存状态 */
+
+import { store } from './store.js';
+import { hhmm, fmtFullCN } from './util.js';
+import { toast } from './ui.js';
+import home from './views/home.js';
+import plan from './views/plan.js';
+import media from './views/media.js';
+import dev from './views/dev.js';
+import consult from './views/consult.js';
+import fitness from './views/fitness.js';
+import diet from './views/diet.js';
+import play from './views/play.js';
+import settings from './views/settings.js';
+
+export const NAV = [
+  { group: '概览', items: [{ key: 'home', hash: '#/home', label: '首页总览', ico: '⌂' }] },
+  {
+    group: '日常', items: [
+      { key: 'plan', hash: '#/plan', label: '今日计划', ico: '☰' },
+      { key: 'fitness', hash: '#/fitness', label: '健身计划', ico: '⬢' },
+      { key: 'diet', hash: '#/diet', label: '饮食计划', ico: '◐' },
+    ],
+  },
+  {
+    group: '工作', items: [
+      { key: 'media', hash: '#/media', label: '自媒体', ico: '◉' },
+      { key: 'dev', hash: '#/dev', label: '开发工作', ico: '⌗' },
+      { key: 'consult', hash: '#/consult', label: '咨询工作', ico: '✉' },
+    ],
+  },
+  { group: '娱乐', items: [{ key: 'play', hash: '#/play', label: '游戏娱乐', ico: '◈' }] },
+];
+
+export const FOOT = [{ key: 'settings', hash: '#/settings', label: '数据与设置', ico: '⚙' }];
+
+const ALL = [...NAV.flatMap(g => g.items), ...FOOT];
+const TITLES = Object.fromEntries(ALL.map(i => [i.key, i.label]));
+
+function stub(text) {
+  return {
+    render(el) {
+      el.innerHTML = `<div class="view-inner"><div class="card"><div class="empty">
+        <p class="empty-t">${text}</p></div></div></div>`;
+    },
+  };
+}
+
+/* 视图注册表：每个模块 export default { render(el) } */
+const VIEWS = {
+  home,
+  plan,
+  media,
+  dev,
+  consult,
+  fitness,
+  diet,
+  play,
+  settings,
+};
+
+const view = document.getElementById('view');
+const pageTitle = document.getElementById('page-title');
+const todayLabel = document.getElementById('today-label');
+const alertBar = document.getElementById('alert-bar');
+const alertText = document.getElementById('alert-text');
+const alertAct = document.getElementById('alert-act');
+const alertClose = document.getElementById('alert-close');
+
+let currentKey = null;
+let themeMode = 'auto';
+let alertAction = null;
+
+/* ---------- 提示条 ---------- */
+export function showAlert(text, opts = {}) {
+  alertBar.hidden = false;
+  alertBar.classList.toggle('warn', !!opts.warn);
+  alertText.textContent = text;
+  if (opts.action) {
+    alertAct.hidden = false;
+    alertAct.textContent = opts.action.label;
+    alertAction = opts.action.run;
+  } else {
+    alertAct.hidden = true;
+    alertAction = null;
+  }
+}
+
+export function hideAlert() {
+  alertBar.hidden = true;
+  alertAction = null;
+}
+
+/* ---------- 路由 ---------- */
+export function currentRoute() {
+  const raw = (location.hash || '#/home').replace(/^#\/?/, '');
+  const key = raw.split('?')[0] || 'home';
+  return VIEWS[key] ? key : 'home';
+}
+
+export function go(hash) {
+  if (location.hash === hash) { render(); return; }
+  location.hash = hash;
+}
+
+function errorView(el, err) {
+  el.innerHTML = `<div class="view-inner"><div class="card"><div class="empty">
+    <p class="empty-t">数据没能读出来</p>
+    <p class="empty-s mono">${err}</p>
+    <button class="btn btn-primary" id="retry-load" type="button">重试</button>
+  </div></div></div>`;
+  const btn = el.querySelector('#retry-load');
+  if (btn) btn.addEventListener('click', () => boot());
+}
+
+let lastNavIndex = -1;
+let animTimer = null;
+
+export function render(opts = {}) {
+  const key = currentRoute();
+  const idx = ALL.findIndex(i => i.key === key);
+  const dir = lastNavIndex < 0 ? 'same' : (idx > lastNavIndex ? 'next' : idx < lastNavIndex ? 'prev' : 'same');
+  lastNavIndex = idx;
+
+  currentKey = key;
+  pageTitle.textContent = TITLES[key] || '工作台';
+  document.querySelectorAll('.nav-item').forEach(el => {
+    el.classList.toggle('on', el.dataset.key === key);
+  });
+
+  view.dataset.dir = dir;
+  if (opts.animate) {
+    view.classList.remove('anim');
+    void view.offsetWidth;          // 强制重排，让动画重新播放
+    view.classList.add('anim');
+    clearTimeout(animTimer);
+    animTimer = setTimeout(() => view.classList.remove('anim'), 420);
+  }
+
+  view.scrollTop = 0;
+  view.innerHTML = '';
+  if (!store.state) { errorView(view, 'store 为空'); return; }
+  try {
+    VIEWS[key].render(view);
+    const inner = view.querySelector('.view-inner');
+    if (inner && !inner.querySelector('.page-foot')) {
+      const foot = document.createElement('div');
+      foot.className = 'page-foot';
+      foot.textContent = '工作台 v1.1 · 数据只在这台电脑上 · 自动保存并保留 backup';
+      inner.appendChild(foot);
+    }
+  } catch (err) {
+    console.error(err);
+    errorView(view, String((err && err.stack) || err));
+  }
+}
+
+export function refresh() { if (currentKey) render(); }
+
+/* ---------- 主题 ---------- */
+export function applyTheme(mode) {
+  themeMode = mode === 'dark' || mode === 'light' ? mode : 'auto';
+  const dark = themeMode === 'dark' || (themeMode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.dataset.themeMode = themeMode;
+}
+
+/* ---------- 保存状态灯 ---------- */
+let fadeTimer = null;
+
+function initSaveIndicator() {
+  const el = document.getElementById('save-indicator');
+  const txt = el.querySelector('.save-text');
+  clearTimeout(fadeTimer);
+
+  store.onStatus(({ status, error }) => {
+    const label = {
+      idle: store.lastSavedAt ? `已保存 ${hhmm(store.lastSavedAt)}` : '已保存',
+      pending: '待保存',
+      saving: '保存中',
+      saved: store.lastSavedAt ? `已保存 ${hhmm(store.lastSavedAt)}` : '已保存',
+      error: '未保存 · 重试',
+    }[status] || '已保存';
+
+    txt.textContent = label;
+    el.dataset.state = status;
+
+    if (status === 'saved') {
+      clearTimeout(fadeTimer);
+      fadeTimer = setTimeout(() => { el.dataset.state = 'idle'; }, 2000);
+    }
+    if (status === 'error') {
+      showAlert(`数据没能写入文件：${error || '未知错误'}（内容还在页面上，可重试）`, {
+        action: { label: '重试', run: () => store.flush() },
+      });
+    } else {
+      hideAlert();
+    }
+  });
+
+  el.addEventListener('click', () => {
+    if (store.status === 'error') store.flush();
+  });
+  alertAct.addEventListener('click', () => { if (alertAction) alertAction(); });
+  alertClose.addEventListener('click', hideAlert);
+}
+
+/* ---------- 导航 ---------- */
+function buildNav() {
+  const list = document.getElementById('nav-list');
+  const foot = document.getElementById('nav-foot');
+  const itemHtml = (it) => `<a class="nav-item" href="${it.hash}" data-key="${it.key}">
+      <span class="nav-ico">${it.ico}</span><span class="nav-label">${it.label}</span>
+    </a>`;
+  list.innerHTML = NAV.map(g => `<div class="nav-group">
+      <div class="nav-group-title">${g.group}</div>
+      ${g.items.map(itemHtml).join('')}
+    </div>`).join('');
+  foot.innerHTML = FOOT.map(itemHtml).join('');
+}
+
+function renderToday() {
+  todayLabel.textContent = fmtFullCN(new Date());
+}
+
+/* ---------- 启动 ---------- */
+async function boot() {
+  buildNav();
+  renderToday();
+  applyTheme('auto');
+
+  try {
+    await store.load();
+  } catch (e) {
+    console.error(e);
+    store.state = null;
+    render();
+    showAlert('读不到数据文件，请确认服务窗口还在运行，然后点「重试」。');
+    return;
+  }
+
+  applyTheme(store.state.settings?.theme || 'auto');
+  initSaveIndicator();
+  store.subscribe(() => refresh());
+  window.addEventListener('hashchange', () => render({ animate: true }));
+
+  /* 手动保存按钮 */
+  const saveBtn = document.getElementById('save-now');
+  if (saveBtn) {
+    saveBtn.addEventListener('click', async () => {
+      saveBtn.classList.add('busy');
+      try {
+        await store.flush();
+        if (store.status === 'error') toast('保存失败：' + (store.error || '未知错误'));
+        else toast('已保存到 data.json');
+      } finally {
+        saveBtn.classList.remove('busy');
+        setTimeout(() => saveBtn.classList.remove('done'), 900);
+      }
+    });
+  }
+
+  if (store.brokenBackup) {
+    showAlert(`上次的数据文件损坏，已改名保存为 ${store.brokenBackup}，本次以空数据启动。`, { warn: true });
+  }
+
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (themeMode === 'auto') applyTheme('auto');
+  });
+
+  window.addEventListener('beforeunload', (e) => {
+    if (store.status === 'pending' || store.status === 'saving' || store.status === 'error') {
+      e.preventDefault();
+      e.returnValue = '数据还没写入文件，确定要离开吗？';
+      return e.returnValue;
+    }
+  });
+
+  /* ---------- 全局快捷键 ---------- */
+  window.addEventListener('keydown', (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (!mod) return;
+    const key = String(e.key || '').toLowerCase();
+
+    if (key === 's') {
+      e.preventDefault();
+      store.flush();
+      return;
+    }
+    if (key === 'k') {
+      e.preventDefault();
+      if (currentRoute() !== 'home') {
+        location.hash = '#/home';
+        setTimeout(() => document.getElementById('memo-input')?.focus(), 120);
+      } else {
+        document.getElementById('memo-input')?.focus();
+      }
+      return;
+    }
+    if (/^[1-9]$/.test(e.key)) {
+      const idx = Number(e.key) - 1;
+      if (ALL[idx]) { e.preventDefault(); go(ALL[idx].hash); }
+    }
+  });
+
+  render();
+  document.documentElement.dataset.booted = '1';
+  // 供自动化测试与排查使用
+  window.__wb = { store, render, refresh, applyTheme };
+}
+
+boot();
