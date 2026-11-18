@@ -1,5 +1,7 @@
 # 工作台 · 个人工作生活 App
 
+界面：macOS 风格桌面式窗口 —— 顶部菜单栏、居中大圆角窗口（红黄绿圆点 + 全高侧边栏）、底部悬浮 Dock，磨砂玻璃 + 柔和渐变壁纸。
+
 只在自己电脑上跑的本地工作生活应用。不联网、不登录、不上传，数据就是一个 `data.json` 文件。
 
 ---
@@ -81,7 +83,7 @@ tests\                自动化测试
 
 | 键 | 作用 |
 | --- | --- |
-| 顶栏「保存」按钮 | 立即保存并提示（等同 Ctrl+S） |
+| 菜单栏「保存」按钮 | 立即保存并提示（等同 Ctrl+S） |
 | `Ctrl + S` | 立即保存 |
 | `Ctrl + K` | 跳到快速备忘并聚焦 |
 | `Ctrl + 1…9` | 按左侧导航顺序跳页 |
@@ -92,8 +94,8 @@ tests\                自动化测试
 需要 Node.js（本机若没有，用 DSH 自带的 node 也跑得动）：
 
 ```powershell
-node --test tests\m0.test.mjs tests\m1.test.mjs tests\m2.test.mjs tests\m3.test.mjs tests\m4.test.mjs tests\m5.test.mjs tests\m6.test.mjs tests\m7.test.mjs
+node --test --test-concurrency=1 tests\m0.test.mjs tests\m1.test.mjs tests\m2.test.mjs tests\m3.test.mjs tests\m4.test.mjs tests\m5.test.mjs tests\m6.test.mjs tests\m7.test.mjs tests\m8.test.mjs
 ```
 
-测试会自己启动隔离的服务实例（独立端口 + 独立数据目录），不会动你的 `data.json`；
+测试会自己启动隔离的服务实例（独立端口 + 独立数据目录），不会动你的 `data.json`；`--test-concurrency=1` 是为了让多个无头浏览器排队的：并行跑会抢资源导致偶发超时。
 浏览器测试用 Edge 无头模式真实渲染页面。

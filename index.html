@@ -7,26 +7,40 @@
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<div id="app">
-  <aside class="nav">
-    <div class="brand">
-      <span class="brand-mark">台</span>
-      <span class="brand-text">工作台</span>
-    </div>
-    <nav class="nav-body" id="nav-list"></nav>
-    <div class="nav-foot" id="nav-foot"></div>
-  </aside>
 
-  <div class="main">
-    <header class="topbar">
-      <h1 class="topbar-title" id="page-title">首页总览</h1>
-      <div class="topbar-spacer"></div>
-      <div class="topbar-date" id="today-label"></div>
-      <button class="save-now" id="save-now" type="button" title="立即保存（Ctrl+S）">保存</button>
-      <div class="save-indicator" id="save-indicator" data-state="idle" title="数据保存状态">
-        <span class="save-dot"></span><span class="save-text">已保存</span>
+<!-- 壁纸：蓝紫 → 暖橙的柔和渐变 -->
+<div class="wallpaper" aria-hidden="true">
+  <span class="blob b1"></span>
+  <span class="blob b2"></span>
+  <span class="blob b3"></span>
+</div>
+
+<!-- 顶部菜单栏 -->
+<header class="menubar topbar">
+  <div class="menubar-left">
+    <span class="app-mark">台</span>
+    <span class="app-name">工作台</span>
+  </div>
+  <div class="menubar-right">
+    <span class="menubar-clock" id="today-label"></span>
+    <button class="save-now" id="save-now" type="button" title="立即保存（Ctrl+S）">保存</button>
+    <div class="save-indicator" id="save-indicator" data-state="idle" title="数据保存状态">
+      <span class="save-dot"></span><span class="save-text">已保存</span>
+    </div>
+  </div>
+</header>
+
+<!-- 桌面与主窗口 -->
+<div class="desktop">
+  <section class="window">
+    <div class="titlebar">
+      <div class="traffic" aria-hidden="true">
+        <i class="tl tl-close"></i><i class="tl tl-min"></i><i class="tl tl-max"></i>
       </div>
-    </header>
+      <h1 class="window-title" id="page-title">首页总览</h1>
+      <div class="spacer"></div>
+      <span class="window-hint" id="page-hint"></span>
+    </div>
 
     <div class="alert-bar" id="alert-bar" hidden>
       <span id="alert-text"></span>
@@ -34,9 +48,22 @@
       <button class="alert-close" id="alert-close" type="button" aria-label="关闭">×</button>
     </div>
 
-    <main id="view" class="view"></main>
-  </div>
+    <div class="window-body">
+      <aside class="sidebar nav">
+        <div class="brand">
+          <span class="brand-mark">台</span>
+          <span class="brand-text">工作台</span>
+        </div>
+        <nav class="nav-body" id="nav-list"></nav>
+        <div class="nav-foot" id="nav-foot"></div>
+      </aside>
+      <main id="view" class="view content"></main>
+    </div>
+  </section>
 </div>
+
+<!-- 悬浮 Dock -->
+<div class="dock" id="dock" aria-label="快捷入口"></div>
 
 <div id="layer"></div>
 <div id="toast-wrap" class="toast-wrap"></div>

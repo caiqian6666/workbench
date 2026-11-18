@@ -26,13 +26,13 @@ export const NAV = [
     group: '工作', items: [
       { key: 'media', hash: '#/media', label: '自媒体', ico: '◉' },
       { key: 'dev', hash: '#/dev', label: '开发工作', ico: '⌗' },
-      { key: 'consult', hash: '#/consult', label: '咨询工作', ico: '✉' },
+      { key: 'consult', hash: '#/consult', label: '咨询工作', ico: '✉\uFE0E' },
     ],
   },
   { group: '娱乐', items: [{ key: 'play', hash: '#/play', label: '游戏娱乐', ico: '◈' }] },
 ];
 
-export const FOOT = [{ key: 'settings', hash: '#/settings', label: '数据与设置', ico: '⚙' }];
+export const FOOT = [{ key: 'settings', hash: '#/settings', label: '数据与设置', ico: '⚙\uFE0E' }];
 
 const ALL = [...NAV.flatMap(g => g.items), ...FOOT];
 const TITLES = Object.fromEntries(ALL.map(i => [i.key, i.label]));
@@ -125,6 +125,9 @@ export function render(opts = {}) {
   currentKey = key;
   pageTitle.textContent = TITLES[key] || '工作台';
   document.querySelectorAll('.nav-item').forEach(el => {
+    el.classList.toggle('on', el.dataset.key === key);
+  });
+  document.querySelectorAll('.dock-item').forEach(el => {
     el.classList.toggle('on', el.dataset.key === key);
   });
 
@@ -220,12 +223,24 @@ function buildNav() {
 }
 
 function renderToday() {
-  todayLabel.textContent = fmtFullCN(new Date());
+  const d = new Date();
+  const clock = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  todayLabel.textContent = `${fmtFullCN(d)}  ${clock}`;
+}
+
+/* ---------- Dock ---------- */
+function buildDock() {
+  const dock = document.getElementById('dock');
+  if (!dock) return;
+  dock.innerHTML = ALL.map(it => `<a class="dock-item" href="${it.hash}" data-key="${it.key}" title="${it.label}" aria-label="${it.label}">
+      <span class="dock-ico">${it.ico}</span><span class="dock-dot"></span>
+    </a>`).join('');
 }
 
 /* ---------- 启动 ---------- */
 async function boot() {
   buildNav();
+  buildDock();
   renderToday();
   applyTheme('auto');
 
