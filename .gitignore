@@ -18,3 +18,5 @@ _*.mjs
 node_modules/
 
 dist/
+
+release/
