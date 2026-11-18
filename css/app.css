@@ -93,12 +93,12 @@ table { border-collapse: collapse; width: 100%; }
 .wallpaper {
   position: fixed; inset: 0; z-index: -1; overflow: hidden;
   background:
-    linear-gradient(155deg, #bcd6ff 0%, #ddd2ff 28%, #f3ddff 50%, #ffdcc4 74%, #ffcfae 100%);
+    linear-gradient(150deg, #d9e8ff 0%, #eaf1ff 24%, #ffffff 44%, #ffe6f2 70%, #ffd6e8 100%);
 }
 .blob { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .6; }
-.b1 { width: 62vw; height: 62vw; left: -14vw; top: -26vw; background: #6f9bff; opacity: .7; }
-.b2 { width: 48vw; height: 48vw; right: -10vw; top: 6vh; background: #ffa274; opacity: .62; }
-.b3 { width: 54vw; height: 44vw; left: 18vw; bottom: -24vw; background: #b7a2ff; opacity: .65; }
+.b1 { width: 62vw; height: 62vw; left: -14vw; top: -26vw; background: #8fb8ff; opacity: .62; }
+.b2 { width: 48vw; height: 48vw; right: -10vw; top: 6vh; background: #ffb3d1; opacity: .55; }
+.b3 { width: 54vw; height: 44vw; left: 18vw; bottom: -24vw; background: #ffffff; opacity: .5; }
 
 [data-theme="dark"] .wallpaper {
   background: linear-gradient(155deg, #101528 0%, #181433 34%, #2a1c33 62%, #3a2427 84%, #241a20 100%);
