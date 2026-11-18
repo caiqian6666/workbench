@@ -3,6 +3,7 @@
 import { store, COLLECTIONS, emptyState, normalize } from '../store.js';
 import { esc, today, fmtCN, nf, pad2 } from '../util.js';
 import { openModal, confirmDanger, toast } from '../ui.js';
+import { localUsage } from '../persist.js';
 
 const LABELS = {
   dayPlans: '今日计划', todos: '待办', memos: '备忘',
@@ -72,18 +73,30 @@ function paint(el) {
   const s = store.state;
   const theme = s.settings?.theme || 'auto';
   const totalItems = COLLECTIONS.reduce((a, c) => a + (s[c] || []).length, 0);
+  const isLocal = store.mode === 'local';
 
   el.innerHTML = `<div class="view-inner">
     <div class="page-head">
       <h2>数据与设置</h2>
-      <span class="page-sub">数据只存在这台电脑上</span>
+      <span class="page-sub">${isLocal ? '数据存在这个浏览器里' : '数据只存在这台电脑上'}</span>
     </div>
 
     <div class="stack">
       <section class="card">
         <div class="card-hd"><h3>数据状态</h3><div class="spacer"></div>
-          <span class="hint">${meta ? (meta.exists ? '已落盘' : '文件尚未创建') : '读取中…'}</span></div>
+          <span class="hint">${isLocal ? '已保存在浏览器' : (meta ? (meta.exists ? '已落盘' : '文件尚未创建') : '读取中…')}</span></div>
         <div class="card-bd">
+          ${isLocal ? `
+          <dl class="kv">
+            <dt>存储位置</dt>
+            <dd>当前浏览器的本地存储（localStorage）</dd>
+            <dt>占用空间</dt>
+            <dd>${sizeText(localUsage())}</dd>
+            <dt>最后写入</dt>
+            <dd>${store.lastSavedAt ? esc(String(store.lastSavedAt).replace('T', ' ')) : '—'}</dd>
+          </dl>
+          <p class="text-xs text-faint mt-12">换浏览器、清缓存或无痕模式都会看不到这份数据，重要内容记得定期「导出备份文件」。</p>
+          ` : `
           <dl class="kv">
             <dt>数据文件</dt>
             <dd class="mono" id="data-path">${esc(meta?.dataFile || '—')}</dd>
@@ -93,29 +106,29 @@ function paint(el) {
             <dd>${store.lastSavedAt ? esc(String(store.lastSavedAt).replace('T', ' ')) : (meta?.mtime ? esc(String(meta.mtime).replace('T', ' ')) : '—')}</dd>
             <dt>备份目录</dt>
             <dd class="mono">${esc(meta?.backupDir || '—')}</dd>
-          </dl>
+          </dl>`}
           <div class="stat-row mt-16">${countsRow()}</div>
-          <p class="text-xs text-faint mt-12">共 ${totalItems} 条记录 · 备份与导出都在本机，不会上传任何地方</p>
+          <p class="text-xs text-faint mt-12">共 ${totalItems} 条记录 · ${isLocal ? '数据只在这台设备的浏览器里，不会上传' : '备份与导出都在本机，不会上传任何地方'}</p>
         </div>
-        <div class="card-ft flex gap-8">
+        ${isLocal ? '' : `<div class="card-ft flex gap-8">
           <button class="btn" type="button" data-act="copy-path">复制数据文件路径</button>
           <button class="btn" type="button" data-act="open-folder">打开数据文件夹</button>
-        </div>
+        </div>`}
       </section>
 
       <section class="card">
         <div class="card-hd"><h3>备份与恢复</h3><div class="spacer"></div>
-          <span class="hint">${backups ? backups.length + ' 份备份' : '读取中…'}</span></div>
+          <span class="hint">${isLocal ? '网页版用文件备份' : (backups ? backups.length + ' 份备份' : '读取中…')}</span></div>
         <div class="card-bd flex gap-8 flex-wrap">
-          <button class="btn btn-primary" type="button" data-act="backup-now">立即备份</button>
-          <button class="btn" type="button" data-act="export">导出备份文件</button>
+          ${isLocal ? '' : '<button class="btn btn-primary" type="button" data-act="backup-now">立即备份</button>'}
+          <button class="btn ${isLocal ? 'btn-primary' : ''}" type="button" data-act="export">导出备份文件</button>
           <button class="btn" type="button" data-act="import">从文件恢复</button>
-          <button class="btn" type="button" data-act="open-folder">打开所在文件夹</button>
+          ${isLocal ? '' : '<button class="btn" type="button" data-act="open-folder">打开所在文件夹</button>'}
           <input type="file" id="import-file" accept=".json,application/json" class="hidden">
         </div>
-        <div class="card-bd flush">
+        ${isLocal ? `<div class="card-bd"><p class="text-sm text-muted">网页版没有服务器，所以没有"立即备份"这一项：点「导出备份文件」会把当前数据存成一个 JSON 文件，换设备时用「从文件恢复」导回去。</p></div>` : `<div class="card-bd flush">
           ${backupRows()}
-        </div>
+        </div>`}
         ${lastBackupFile ? `<div class="card-ft text-sm text-muted">刚生成的备份：<span class="mono">${esc(lastBackupFile)}</span></div>` : ''}
       </section>
 
@@ -272,20 +285,20 @@ function bind(el) {
     });
     if (!yes) return;
     await store.flush();
-    await fetch('/api/backup', { method: 'POST' });
+    if (store.mode !== 'local') await fetch('/api/backup', { method: 'POST' });
     const empty = emptyState();
     empty.settings = { ...store.state.settings };
     store.replaceAll(empty);
     await store.flush();
-    await fetchBackups();
-    toast('已清空，备份还在 backups 目录里');
+    if (store.mode !== 'local') await fetchBackups();
+    toast(store.mode === 'local' ? '已清空这台浏览器里的数据' : '已清空，备份还在 backups 目录里');
     paint(el);
   }));
 }
 
 async function doRestore(parsed) {
   await store.flush();
-  await fetch('/api/backup', { method: 'POST' });     // 保护性备份
+  if (store.mode !== 'local') await fetch('/api/backup', { method: 'POST' });  // 服务端才做保护性备份
   store.replaceAll(normalize(parsed));
   await store.flush();
   toast('已恢复');
@@ -310,6 +323,7 @@ function applyThemeLocal(mode) {
 export default {
   render(el) {
     paint(el);
+    if (store.mode === 'local') return;   // 网页版没有服务端接口
     if (!meta) fetchMeta().then(() => { if (document.getElementById('view').contains(el)) paint(el); });
     if (!backups) fetchBackups().then(() => { if (document.getElementById('view').contains(el)) paint(el); });
   },

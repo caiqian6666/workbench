@@ -1,0 +1,16 @@
+{
+  "name": "工作台 · 个人工作生活",
+  "short_name": "工作台",
+  "description": "个人自用的工作生活 App：今日计划、自媒体、开发、咨询、健身、饮食、游戏、数据备份",
+  "lang": "zh-CN",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#ffffff",
+  "theme_color": "#0a84ff",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

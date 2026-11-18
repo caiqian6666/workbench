@@ -149,7 +149,9 @@ export function render(opts = {}) {
     if (inner && !inner.querySelector('.page-foot')) {
       const foot = document.createElement('div');
       foot.className = 'page-foot';
-      foot.textContent = '工作台 v1.1 · 数据只在这台电脑上 · 自动保存并保留 backup';
+      foot.textContent = store.mode === 'local'
+        ? '工作台 v1.3 · 网页版 · 数据存在这个浏览器里，记得导出备份'
+        : '工作台 v1.3 · 数据只在这台电脑上 · 自动保存并保留 backup';
       inner.appendChild(foot);
     }
   } catch (err) {
@@ -320,8 +322,14 @@ async function boot() {
 
   render();
   document.documentElement.dataset.booted = '1';
+
+  /* 网页版（静态托管）注册 Service Worker：加到手机主屏后离线也能打开 */
+  if (store.mode === 'local' && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => { });
+  }
+
   // 供自动化测试与排查使用
-  window.__wb = { store, render, refresh, applyTheme };
+  window.__wb = { store, render, refresh, applyTheme, mode: store.mode };
 }
 
 boot();
