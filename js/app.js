@@ -148,8 +148,8 @@ export function render(opts = {}) {
       const foot = document.createElement('div');
       foot.className = 'page-foot';
       foot.textContent = store.mode === 'local'
-        ? '工作台 v1.4 · 网页版 · 数据存在这个浏览器里，记得导出备份'
-        : '工作台 v1.4 · 数据只在这台电脑上 · 自动保存并保留 backup';
+        ? '工作台 v1.5 · 网页版 · 数据存在这个浏览器里，记得导出备份'
+        : '工作台 v1.5 · 数据只在这台电脑上 · 自动保存并保留 backup';
       inner.appendChild(foot);
     }
     initReveal();
@@ -261,18 +261,13 @@ function initSaveIndicator() {
   alertClose.addEventListener('click', hideAlert);
 }
 
-/* ---------- 导航 ---------- */
+/* ---------- 导航（顶部横向） ---------- */
 function buildNav() {
   const list = document.getElementById('nav-list');
-  const foot = document.getElementById('nav-foot');
-  const itemHtml = (it) => `<a class="nav-item" href="${it.hash}" data-key="${it.key}">
+  if (!list) return;
+  list.innerHTML = ALL.map((it) => `<a class="nav-item" href="${it.hash}" data-key="${it.key}" title="${it.label}">
       <span class="nav-ico">${it.ico}</span><span class="nav-label">${it.label}</span>
-    </a>`;
-  list.innerHTML = NAV.map(g => `<div class="nav-group">
-      <div class="nav-group-title">${g.group}</div>
-      ${g.items.map(itemHtml).join('')}
-    </div>`).join('');
-  foot.innerHTML = FOOT.map(itemHtml).join('');
+    </a>`).join('');
 }
 
 function renderToday() {
@@ -285,7 +280,7 @@ function renderToday() {
 async function boot() {
   buildNav();
   renderToday();
-  applyTheme('auto');
+  applyTheme('dark');
   initAmbient();
 
   try {
@@ -298,7 +293,7 @@ async function boot() {
     return;
   }
 
-  applyTheme(store.state.settings?.theme || 'auto');
+  applyTheme(store.state.settings?.theme || 'dark');
   initSaveIndicator();
   store.subscribe(() => refresh());
   window.addEventListener('hashchange', () => render({ animate: true }));

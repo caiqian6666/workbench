@@ -28,13 +28,14 @@ function memoRow(m) {
   </div>`;
 }
 
+// 只用蓝 / 白 / 黑：所有模块统一蓝色，靠透明度区分轻重
 const MOD_COLOR = {
-  '自媒体': '#8b5cf6',
-  '开发工作': '#3557f6',
-  '咨询工作': '#0ea5e9',
-  '健身计划': '#0f9f63',
-  '饮食计划': '#d99a2b',
-  '游戏娱乐': '#ef5a5a',
+  '自媒体': 'rgba(59, 130, 246, .95)',
+  '开发工作': 'rgba(59, 130, 246, .85)',
+  '咨询工作': 'rgba(59, 130, 246, .75)',
+  '健身计划': 'rgba(59, 130, 246, .65)',
+  '饮食计划': 'rgba(59, 130, 246, .55)',
+  '游戏娱乐': 'rgba(59, 130, 246, .45)',
 };
 
 function summaryCard(s) {
@@ -63,6 +64,10 @@ function paint(el) {
 
   el.innerHTML = `
   <div class="view-inner">
+    <div class="page-head">
+      <h2>首页总览</h2>
+      <span class="page-sub">${fmtCN(date)} ${weekdayCN(date)} · 今天完成 ${stats.done}/${stats.total}</span>
+    </div>
     <div class="home-top">
       <section class="card">
         <div class="card-hd">

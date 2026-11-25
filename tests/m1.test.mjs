@@ -82,7 +82,7 @@ describe('M1 · store 数据层', () => {
     await store.load();
     assert.equal(COLLECTIONS.length, 19);
     for (const c of COLLECTIONS) assert.ok(Array.isArray(store.state[c]), `${c} 不是数组`);
-    assert.equal(store.state.settings.theme, 'auto');
+    assert.equal(store.state.settings.theme, 'dark');
 
     await wait(300);
     const disk = await (await httpFetch(`${S.base}/api/state`)).json();
@@ -175,7 +175,7 @@ describe('M1 · store 数据层', () => {
     const out = normalize({ version: 'bad', memos: 'not-array', settings: null });
     assert.equal(out.version, 1);
     assert.deepEqual(out.memos, []);
-    assert.equal(out.settings.theme, 'auto');
+    assert.equal(out.settings.theme, 'dark');
     assert.equal(out.todos.length, 0);
   });
 

@@ -1,6 +1,9 @@
-/* 工作台 · 氛围粒子层
-   纯 Canvas，无第三方库。极低对比的粒子场 + 邻近细线，
-   只做背景氛围，不抢主体信息；尊重 prefers-reduced-motion。 */
+/* 工作台 · 氛围层（纯 Canvas，无第三方库）
+   蓝色粒子场 + 邻近细线 + 一个缓慢旋转的线框八面体。
+   只做背景点缀：低透明度、不遮挡正文、页面隐藏时暂停。
+   只使用 #3B82F6 一种颜色。 */
+
+const BLUE = '59, 130, 246';
 
 export function initAmbient() {
   const canvas = document.getElementById('ambient');
@@ -8,30 +11,42 @@ export function initAmbient() {
 
   const ctx = canvas.getContext('2d');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const COUNT = 46;
-  const LINK = 132;
+  const COUNT = 40;
+  const LINK = 128;
 
   let w = 0;
   let h = 0;
   let dpr = 1;
   let raf = 0;
   let last = performance.now();
+  let rotY = 0.6;
+  let rotX = 0.32;
+
   const pointer = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5 };
   const dots = [];
 
-  const isDark = () => document.documentElement.dataset.theme === 'dark';
+  for (let i = 0; i < COUNT; i++) {
+    dots.push({
+      x: Math.random(),
+      y: Math.random(),
+      z: 0.35 + Math.random() * 0.65,
+      r: 0.5 + Math.random() * 1.2,
+      vx: (Math.random() - 0.5) * 0.00014,
+      vy: (Math.random() - 0.5) * 0.00014,
+    });
+  }
 
-  function seed() {
-    dots.length = 0;
-    for (let i = 0; i < COUNT; i++) {
-      dots.push({
-        x: Math.random(),
-        y: Math.random(),
-        z: 0.35 + Math.random() * 0.65,
-        r: 0.6 + Math.random() * 1.3,
-        vx: (Math.random() - 0.5) * 0.00016,
-        vy: (Math.random() - 0.5) * 0.00016,
-      });
+  // 八面体：6 顶点 / 12 棱
+  const V = [
+    [1, 0, 0], [-1, 0, 0],
+    [0, 1, 0], [0, -1, 0],
+    [0, 0, 1], [0, 0, -1],
+  ];
+  const E = [];
+  for (let i = 0; i < 6; i++) {
+    for (let j = i + 1; j < 6; j++) {
+      if (V[i][0] === -V[j][0] && V[i][1] === -V[j][1] && V[i][2] === -V[j][2]) continue;
+      E.push([i, j]);
     }
   }
 
@@ -44,17 +59,54 @@ export function initAmbient() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  function frame(now) {
-    const dt = Math.min(now - last, 48);
-    last = now;
+  function project(p, cx, cy, scale) {
+    const [x, y, z] = p;
+    // 先绕 Y 再绕 X
+    const cosY = Math.cos(rotY); const sinY = Math.sin(rotY);
+    const x1 = x * cosY - z * sinY;
+    const z1 = x * sinY + z * cosY;
+    const cosX = Math.cos(rotX); const sinX = Math.sin(rotX);
+    const y1 = y * cosX - z1 * sinX;
+    const z2 = y * sinX + z1 * cosX;
+    const persp = 2.6 / (2.6 + z2);
+    return { x: cx + x1 * scale * persp, y: cy + y1 * scale * persp, z: z2 };
+  }
+
+  function drawWireframe(t) {
+    const scale = Math.min(w, h) * 0.15;
+    const cx = w * 0.79;
+    const cy = h * 0.3;
+    const pts = V.map((v) => project(v, cx, cy, scale));
+
+    ctx.lineWidth = 1;
+    for (const [a, b] of E) {
+      const pa = pts[a];
+      const pb = pts[b];
+      const depth = (pa.z + pb.z) / 2;          // -1..1
+      const alpha = 0.05 + (1 - (depth + 1) / 2) * 0.1;
+      ctx.strokeStyle = `rgba(${BLUE}, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(pa.x, pa.y);
+      ctx.lineTo(pb.x, pb.y);
+      ctx.stroke();
+    }
+
+    for (const p of pts) {
+      const alpha = 0.1 + (1 - (p.z + 1) / 2) * 0.16;
+      ctx.fillStyle = `rgba(${BLUE}, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function render(dt) {
+    ctx.clearRect(0, 0, w, h);
+    rotY += dt * 0.00006;
+    rotX += dt * 0.000018;
 
     pointer.x += (pointer.tx - pointer.x) * 0.04;
     pointer.y += (pointer.ty - pointer.y) * 0.04;
-
-    ctx.clearRect(0, 0, w, h);
-    const dark = isDark();
-    const dotColor = dark ? '232, 236, 243' : '24, 32, 54';
-    const lineColor = dark ? '160, 178, 214' : '60, 76, 120';
 
     for (const d of dots) {
       d.x += d.vx * dt * d.z;
@@ -65,24 +117,18 @@ export function initAmbient() {
       if (d.y > 1.05) d.y = -0.05;
     }
 
-    const px = (pointer.x - 0.5) * 26;
-    const py = (pointer.y - 0.5) * 18;
+    const px = (pointer.x - 0.5) * 22;
+    const py = (pointer.y - 0.5) * 16;
+    const pts = dots.map((d) => ({ x: d.x * w + px * d.z, y: d.y * h + py * d.z, z: d.z }));
 
-    const pts = dots.map((d) => ({
-      x: d.x * w + px * d.z,
-      y: d.y * h + py * d.z,
-      z: d.z,
-    }));
-
-    // 邻近细线
     for (let i = 0; i < pts.length; i++) {
       for (let j = i + 1; j < pts.length; j++) {
         const dx = pts[i].x - pts[j].x;
         const dy = pts[i].y - pts[j].y;
         const dist = Math.hypot(dx, dy);
         if (dist > LINK) continue;
-        const a = (1 - dist / LINK) * 0.05 * Math.min(pts[i].z, pts[j].z);
-        ctx.strokeStyle = `rgba(${lineColor}, ${a.toFixed(3)})`;
+        const a = (1 - dist / LINK) * 0.045 * Math.min(pts[i].z, pts[j].z);
+        ctx.strokeStyle = `rgba(${BLUE}, ${a.toFixed(3)})`;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(pts[i].x, pts[i].y);
@@ -91,17 +137,23 @@ export function initAmbient() {
       }
     }
 
-    // 粒子
     for (let i = 0; i < dots.length; i++) {
       const d = dots[i];
       const p = pts[i];
-      const a = 0.1 + d.z * 0.22;
-      ctx.fillStyle = `rgba(${dotColor}, ${a.toFixed(3)})`;
+      const a = 0.08 + d.z * 0.14;
+      ctx.fillStyle = `rgba(${BLUE}, ${a.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(p.x, p.y, d.r * d.z, 0, Math.PI * 2);
       ctx.fill();
     }
 
+    drawWireframe();
+  }
+
+  function frame(now) {
+    const dt = Math.min(now - last, 48);
+    last = now;
+    render(dt);
     raf = requestAnimationFrame(frame);
   }
 
@@ -117,11 +169,14 @@ export function initAmbient() {
     raf = 0;
   }
 
-  seed();
   resize();
-  start();
+  if (reduce) {
+    render(0);            // 静态一帧
+  } else {
+    start();
+  }
 
-  window.addEventListener('resize', () => { resize(); }, { passive: true });
+  window.addEventListener('resize', resize, { passive: true });
   window.addEventListener('pointermove', (e) => {
     pointer.tx = e.clientX / (window.innerWidth || 1);
     pointer.ty = e.clientY / (window.innerHeight || 1);
@@ -131,12 +186,4 @@ export function initAmbient() {
     if (document.hidden) stop();
     else if (!reduce) start();
   });
-
-  if (reduce) {
-    stop();
-    // 静态一帧：仍然有氛围，但不动
-    frame(performance.now());
-    cancelAnimationFrame(raf);
-    raf = 0;
-  }
 }

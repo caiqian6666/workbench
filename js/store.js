@@ -21,7 +21,7 @@ export function emptyState() {
   const s = {
     version: 1,
     updatedAt: new Date().toISOString(),
-    settings: { theme: 'auto' },
+    settings: { theme: 'dark', themeChoiceMigrated: true },
   };
   for (const c of COLLECTIONS) s[c] = [];
   return s;
@@ -34,6 +34,12 @@ export function normalize(raw) {
   const out = { ...base, ...raw };
   out.version = Number(raw.version) || 1;
   out.settings = { ...base.settings, ...(raw.settings && typeof raw.settings === 'object' ? raw.settings : {}) };
+  // 旧版本默认「跟随系统」；这一版默认深色，只在老数据上做一次切换
+  if (!out.settings.theme) out.settings.theme = 'dark';
+  if (out.settings.theme === 'auto' && !out.settings.themeChoiceMigrated) {
+    out.settings.theme = 'dark';
+    out.settings.themeChoiceMigrated = true;
+  }
   for (const c of COLLECTIONS) {
     out[c] = Array.isArray(raw[c]) ? raw[c] : [];
   }
