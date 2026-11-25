@@ -148,8 +148,8 @@ export function render(opts = {}) {
       const foot = document.createElement('div');
       foot.className = 'page-foot';
       foot.textContent = store.mode === 'local'
-        ? '工作台 v1.5 · 网页版 · 数据存在这个浏览器里，记得导出备份'
-        : '工作台 v1.5 · 数据只在这台电脑上 · 自动保存并保留 backup';
+        ? '工作台 v1.6 · 网页版 · 数据存在这个浏览器里，记得导出备份'
+        : '工作台 v1.6 · 数据只在这台电脑上 · 自动保存并保留 backup';
       inner.appendChild(foot);
     }
     initReveal();
@@ -311,6 +311,23 @@ async function boot() {
         saveBtn.classList.remove('busy');
         setTimeout(() => saveBtn.classList.remove('done'), 900);
       }
+    });
+  }
+
+  /* 深浅色切换（顶部导航） */
+  const themeBtn = document.getElementById('theme-toggle');
+  if (themeBtn) {
+    const syncPressed = () => themeBtn.setAttribute('aria-pressed', String(document.documentElement.dataset.theme === 'light'));
+    syncPressed();
+    themeBtn.addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+      store.update(s => {
+        s.settings.theme = next;
+        s.settings.themeChoiceMigrated = true;
+      }, { silent: true });
+      syncPressed();
+      renderToday();
     });
   }
 

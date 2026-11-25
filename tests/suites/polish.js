@@ -135,9 +135,16 @@ export async function run() {
   win().location.hash = '#/home';
   await waitFor(() => title() === '首页总览', 4000);
   await sleep(300);
+  // 首页改为环形枢纽后：首屏看主圆，今日计划仍在页面里（向下滚动可达）
+  const core = $('.hub-core');
+  const crect = core?.getBoundingClientRect();
+  ok('1366×768 首屏能看到环形枢纽主圆', !!crect && crect.top >= 0 && crect.bottom <= 768,
+    crect ? `${Math.round(crect.top)}~${Math.round(crect.bottom)}` : null);
+  ok('主圆里显示完成率', /^\d{1,3}%$/.test(($('.hub-rate')?.textContent || '').trim()),
+    $('.hub-rate')?.textContent);
   const planCard = $('.home-top .card');
   const rect = planCard?.getBoundingClientRect();
-  ok('1366×768 首屏能看到今日计划块', !!rect && rect.top >= 0 && rect.bottom <= 768,
+  ok('今日计划块仍在首页（可滚动到达）', !!rect && rect.top > 0 && rect.height > 40,
     rect ? `${Math.round(rect.top)}~${Math.round(rect.bottom)}` : null);
   ok('首屏能看到完成度', /今天完成/.test(doc().body.textContent));
 

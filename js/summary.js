@@ -37,6 +37,7 @@ export function getSummary() {
     href: '#/media',
     main: published ? `本周发布 ${published} 条` : '本周还没发',
     sub: drafts ? `草稿 ${drafts} 条` : '没有待做的选题',
+    value: published,
     empty: !published && !drafts && !store.list('contents').length,
   };
 
@@ -49,6 +50,7 @@ export function getSummary() {
     href: '#/dev',
     main: active ? `进行中 ${active} 个项目` : '没有进行中的项目',
     sub: logToday ? '今日日志已写' : '今日日志还没写',
+    value: active,
     empty: !projects.length && !logToday && !store.list('tasks').length,
   };
 
@@ -60,6 +62,7 @@ export function getSummary() {
     href: '#/consult',
     main: sessions ? `本周 ${sessions} 场` : '本周还没有咨询',
     sub: followUps ? `待跟进 ${followUps} 位客户` : '没有待跟进',
+    value: sessions,
     empty: !sessions && !store.list('clients').length,
   };
 
@@ -73,6 +76,7 @@ export function getSummary() {
     href: '#/fitness',
     main: weekDone ? `本周 ${weekDone}/${target} 次` : '本周还没练',
     sub: streak > 1 ? `连续 ${streak} 周` : '今天动一动吗',
+    value: weekDone,
     empty: !workouts.length,
   };
 
@@ -83,6 +87,7 @@ export function getSummary() {
     href: '#/diet',
     main: types.size ? `今日记录 ${types.size}/4 餐` : '今天还没记',
     sub: types.size >= 4 ? '三餐都记全了' : `还差 ${4 - types.size} 餐`,
+    value: types.size,
     empty: !types.size && !store.list('meals').length,
   };
 
@@ -94,6 +99,7 @@ export function getSummary() {
     href: '#/play',
     main: hours ? `本周 ${hoursText(hours)}` : '本周还没玩',
     sub: want ? `想玩 ${want} 款` : '清单是空的',
+    value: hours,
     empty: !hours && !want,
   };
 

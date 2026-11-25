@@ -13,6 +13,7 @@ export function initAmbient() {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const COUNT = 40;
   const LINK = 128;
+  const STARS = 70;
 
   let w = 0;
   let h = 0;
@@ -24,6 +25,8 @@ export function initAmbient() {
 
   const pointer = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5 };
   const dots = [];
+  const stars = [];
+  let themeFactor = 1;
 
   for (let i = 0; i < COUNT; i++) {
     dots.push({
@@ -33,6 +36,16 @@ export function initAmbient() {
       r: 0.5 + Math.random() * 1.2,
       vx: (Math.random() - 0.5) * 0.00014,
       vy: (Math.random() - 0.5) * 0.00014,
+    });
+  }
+
+  for (let i = 0; i < STARS; i++) {
+    stars.push({
+      x: Math.random(),
+      y: Math.random() * 0.92,
+      r: 0.35 + Math.random() * 0.7,
+      phase: Math.random() * Math.PI * 2,
+      speed: 0.00035 + Math.random() * 0.0006,
     });
   }
 
@@ -83,7 +96,7 @@ export function initAmbient() {
       const pa = pts[a];
       const pb = pts[b];
       const depth = (pa.z + pb.z) / 2;          // -1..1
-      const alpha = 0.05 + (1 - (depth + 1) / 2) * 0.1;
+      const alpha = (0.05 + (1 - (depth + 1) / 2) * 0.1) * themeFactor;
       ctx.strokeStyle = `rgba(${BLUE}, ${alpha.toFixed(3)})`;
       ctx.beginPath();
       ctx.moveTo(pa.x, pa.y);
@@ -92,7 +105,7 @@ export function initAmbient() {
     }
 
     for (const p of pts) {
-      const alpha = 0.1 + (1 - (p.z + 1) / 2) * 0.16;
+      const alpha = (0.1 + (1 - (p.z + 1) / 2) * 0.16) * themeFactor;
       ctx.fillStyle = `rgba(${BLUE}, ${alpha.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(p.x, p.y, 1.6, 0, Math.PI * 2);
@@ -100,8 +113,24 @@ export function initAmbient() {
     }
   }
 
-  function render(dt) {
+  function render(dt, now = performance.now()) {
     ctx.clearRect(0, 0, w, h);
+    const dark = document.documentElement.dataset.theme !== 'light';
+    themeFactor = dark ? 1 : 0.45;
+    const mode = dark ? 'dark' : 'light';
+    if (canvas.dataset.mode !== mode) canvas.dataset.mode = mode;
+
+    // 星空：细碎星点，缓慢闪烁
+    for (const st of stars) {
+      const twinkle = 0.55 + 0.45 * Math.sin(now * st.speed + st.phase);
+      const a = (0.1 + twinkle * 0.32) * themeFactor;
+      ctx.fillStyle = dark
+        ? `rgba(255, 255, 255, ${a.toFixed(3)})`
+        : `rgba(59, 130, 246, ${(a * 0.8).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(st.x * w, st.y * h, st.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
     rotY += dt * 0.00006;
     rotX += dt * 0.000018;
 
@@ -127,7 +156,7 @@ export function initAmbient() {
         const dy = pts[i].y - pts[j].y;
         const dist = Math.hypot(dx, dy);
         if (dist > LINK) continue;
-        const a = (1 - dist / LINK) * 0.045 * Math.min(pts[i].z, pts[j].z);
+        const a = (1 - dist / LINK) * 0.045 * Math.min(pts[i].z, pts[j].z) * themeFactor;
         ctx.strokeStyle = `rgba(${BLUE}, ${a.toFixed(3)})`;
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -140,7 +169,7 @@ export function initAmbient() {
     for (let i = 0; i < dots.length; i++) {
       const d = dots[i];
       const p = pts[i];
-      const a = 0.08 + d.z * 0.14;
+      const a = (0.08 + d.z * 0.14) * themeFactor;
       ctx.fillStyle = `rgba(${BLUE}, ${a.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(p.x, p.y, d.r * d.z, 0, Math.PI * 2);
@@ -153,7 +182,14 @@ export function initAmbient() {
   function frame(now) {
     const dt = Math.min(now - last, 48);
     last = now;
-    render(dt);
+    try {
+      render(dt, now);
+    } catch (e) {
+      // 氛围层出错不能影响正文：记录下来并停下，主界面照常用
+      canvas.dataset.err = String((e && e.message) || e);
+      stop();
+      return;
+    }
     raf = requestAnimationFrame(frame);
   }
 
@@ -170,8 +206,10 @@ export function initAmbient() {
   }
 
   resize();
+  canvas.dataset.ready = '1';
+  canvas.dataset.stars = String(STARS);
   if (reduce) {
-    render(0);            // 静态一帧
+    render(0, performance.now());
   } else {
     start();
   }

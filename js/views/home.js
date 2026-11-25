@@ -1,10 +1,49 @@
 /* 工作台 · 首页总览 */
 
 import { store } from '../store.js';
-import { esc, today, fmtCN, weekdayCN } from '../util.js';
+import { esc, today, fmtCN, weekdayCN, hoursText } from '../util.js';
 import { emptyHtml, openDrawer, toast, toastUndo } from '../ui.js';
 import { SLOTS, planItems, planStats, addPlanItem, togglePlanItem, removePlanItem, addMemo, activeMemos, patchPlanItem } from '../model.js';
 import { getSummary } from '../summary.js';
+
+/** 环形枢纽：中心主圆 + 内外两圈 8 个板块 */
+function hubHtml(date, stats, sum) {
+  const rate = stats.total ? Math.round((stats.done / stats.total) * 100) : 0;
+  const C = 2 * Math.PI * 92;
+
+  const nodes = [
+    { key: 'plan', hash: '#/plan', label: '今日计划', ico: '☰', ring: 'in', a: 0, metric: `${stats.done}/${stats.total} 项` },
+    { key: 'media', hash: '#/media', label: '自媒体', ico: '◉', ring: 'out', a: 45, metric: `本周 ${sum.media.value} 条` },
+    { key: 'dev', hash: '#/dev', label: '开发工作', ico: '⌗', ring: 'in', a: 90, metric: `${sum.dev.value} 个项目` },
+    { key: 'consult', hash: '#/consult', label: '咨询工作', ico: '✉', ring: 'out', a: 135, metric: `本周 ${sum.consult.value} 场` },
+    { key: 'fitness', hash: '#/fitness', label: '健身计划', ico: '⬢', ring: 'in', a: 180, metric: `本周 ${sum.fitness.value}/3` },
+    { key: 'play', hash: '#/play', label: '游戏娱乐', ico: '◈', ring: 'out', a: 225, metric: `本周 ${hoursText(sum.play.value)}` },
+    { key: 'diet', hash: '#/diet', label: '饮食计划', ico: '◐', ring: 'in', a: 270, metric: `${sum.diet.value}/4 餐` },
+    { key: 'settings', hash: '#/settings', label: '数据与设置', ico: '⚙︎', ring: 'out', a: 315, metric: '备份 · 主题' },
+  ];
+
+  return `<section class="hub" aria-label="板块导航">
+    <div class="hub-stage">
+      <div class="hub-core" data-key="home">
+        <svg class="hub-ring" viewBox="0 0 200 200" aria-hidden="true">
+          <circle class="hub-ring-bg" cx="100" cy="100" r="92"></circle>
+          <circle class="hub-ring-fg" cx="100" cy="100" r="92"
+            style="stroke-dasharray:${C.toFixed(1)};stroke-dashoffset:${(C * (1 - rate / 100)).toFixed(1)}"></circle>
+        </svg>
+        <div class="hub-core-text">
+          <b class="hub-rate">${rate}%</b>
+          <span class="hub-core-label">今日完成</span>
+          <em class="hub-core-sub">${stats.done}/${stats.total} 项 · ${fmtCN(date)} ${weekdayCN(date)}</em>
+        </div>
+      </div>
+      ${nodes.map(n => `<a class="hub-node hub-${n.ring}" href="${n.hash}" data-key="${n.key}" style="--a:${n.a}deg">
+        <span class="hub-ico">${n.ico}</span>
+        <span class="hub-label">${n.label}</span>
+        <span class="hub-metric">${n.metric}</span>
+      </a>`).join('')}
+    </div>
+  </section>`;
+}
 
 function planRow(it) {
   return `<label class="row ${it.done ? 'done' : ''}">
@@ -64,10 +103,7 @@ function paint(el) {
 
   el.innerHTML = `
   <div class="view-inner">
-    <div class="page-head">
-      <h2>首页总览</h2>
-      <span class="page-sub">${fmtCN(date)} ${weekdayCN(date)} · 今天完成 ${stats.done}/${stats.total}</span>
-    </div>
+    ${hubHtml(date, stats, sum)}
     <div class="home-top">
       <section class="card">
         <div class="card-hd">
@@ -106,6 +142,27 @@ function paint(el) {
   </div>`;
 
   /* ---------- 事件 ---------- */
+  /* 环形枢纽：悬停时本体放大、其余让位（只改等比 scale，不改形状） */
+  const stage = el.querySelector('.hub-stage');
+  if (stage) {
+    const clear = () => {
+      stage.classList.remove('is-focusing');
+      stage.querySelectorAll('.hub-node.is-active').forEach(n => n.classList.remove('is-active'));
+    };
+    stage.querySelectorAll('.hub-node').forEach(node => {
+      const on = () => {
+        clear();
+        node.classList.add('is-active');
+        stage.classList.add('is-focusing');
+      };
+      node.addEventListener('pointerenter', on);
+      node.addEventListener('focus', on);
+      node.addEventListener('pointerleave', clear);
+      node.addEventListener('blur', clear);
+    });
+    stage.addEventListener('pointerleave', clear);
+  }
+
   el.querySelectorAll('[data-act="toggle"]').forEach(cb => {
     cb.addEventListener('change', () => {
       togglePlanItem(date, cb.dataset.id, cb.checked);
