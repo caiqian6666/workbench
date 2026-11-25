@@ -24,7 +24,7 @@ describe('M10 · 环形枢纽与主题切换', () => {
   });
 
   test('背景氛围层：星空 / 粒子 / 网格 / 噪点，随主题降透明', async () => {
-    await runSuite('ambient', 8);
+    await runSuite('ambient', 11);
   });
 
   test('响应式：窄屏环形退化为卡片列表，导航收起文字', async () => {

@@ -11,7 +11,7 @@ export function initAmbient() {
 
   const ctx = canvas.getContext('2d');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const COUNT = 40;
+  const COUNT = 84;
   const LINK = 128;
   const STARS = 70;
 
@@ -33,7 +33,8 @@ export function initAmbient() {
       x: Math.random(),
       y: Math.random(),
       z: 0.35 + Math.random() * 0.65,
-      r: 0.5 + Math.random() * 1.2,
+      // 大小不一：多数是小点，少数是大光点（平方分布，大的更稀有）
+      r: 1.1 + Math.pow(Math.random(), 2) * 3.6,
       vx: (Math.random() - 0.5) * 0.00014,
       vy: (Math.random() - 0.5) * 0.00014,
     });
@@ -169,10 +170,18 @@ export function initAmbient() {
     for (let i = 0; i < dots.length; i++) {
       const d = dots[i];
       const p = pts[i];
-      const a = (0.08 + d.z * 0.14) * themeFactor;
+      const radius = d.r * d.z;
+      const a = (0.1 + d.z * 0.16) * themeFactor;
+      // 大粒子给一层极淡光晕，小的只有实心点
+      if (radius > 1.8) {
+        ctx.fillStyle = `rgba(${BLUE}, ${(a * 0.28).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, radius * 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.fillStyle = `rgba(${BLUE}, ${a.toFixed(3)})`;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, d.r * d.z, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -208,6 +217,8 @@ export function initAmbient() {
   resize();
   canvas.dataset.ready = '1';
   canvas.dataset.stars = String(STARS);
+  canvas.dataset.particles = String(COUNT);
+  canvas.dataset.particleRange = [Math.min(...dots.map(d => d.r)), Math.max(...dots.map(d => d.r))].map(v => v.toFixed(1)).join('-');
   if (reduce) {
     render(0, performance.now());
   } else {

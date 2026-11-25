@@ -25,6 +25,13 @@ export async function run() {
   ok('背景层 canvas 存在', !!canvas);
   ok('canvas 已初始化', canvas && canvas.dataset.ready === '1', canvas && canvas.dataset.ready);
   ok('星点数量 >= 60', Number(canvas.dataset.stars) >= 60, canvas && canvas.dataset.stars);
+
+  const pCount = Number(canvas.dataset.particles);
+  ok('光粒子数量明显增多（>= 70）', pCount >= 70, pCount);
+
+  const [rMin, rMax] = (canvas.dataset.particleRange || '0-0').split('-').map(Number);
+  ok('光粒子个头变大（最大 >= 3）', rMax >= 3, { rMin, rMax });
+  ok('光粒子大小不一（最大 / 最小 > 2）', rMin > 0 && rMax / rMin > 2, { rMin, rMax, ratio: +(rMax / rMin).toFixed(2) });
   ok('canvas 尺寸已设置', canvas.width > 0 && canvas.height > 0, canvas && `${canvas.width}x${canvas.height}`);
   ok('初始模式是深色', canvas.dataset.mode === 'dark', canvas && canvas.dataset.mode);
 
