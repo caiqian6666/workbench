@@ -4,6 +4,7 @@ import { store, COLLECTIONS, emptyState, normalize } from '../store.js';
 import { esc, today, fmtCN, nf, pad2 } from '../util.js';
 import { openModal, confirmDanger, toast } from '../ui.js';
 import { localUsage } from '../persist.js';
+import { showPet, hidePet, resetPet, syncPet } from '../pet.js';
 
 const LABELS = {
   dayPlans: '今日计划', todos: '待办', memos: '备忘',
@@ -144,6 +145,22 @@ function paint(el) {
         </div>
       </section>
 
+      <section class="card">
+        <div class="card-hd">
+          <h3>桌面宠物</h3>
+          <div class="spacer"></div>
+          <span class="hint">${pet && pet.hidden ? '已隐藏' : '在桌面上'}</span>
+        </div>
+        <div class="card-bd">
+          <div class="flex flex-wrap gap-8">
+            <button class="btn" type="button" data-act="pet-show">显示宠物</button>
+            <button class="btn" type="button" data-act="pet-hide">隐藏宠物</button>
+            <button class="btn btn-ghost" type="button" data-act="pet-reset">回到原位</button>
+          </div>
+          <p class="text-xs text-faint mt-12">可以直接拖动它；拖到卡片上边缘会停在卡片上。点一下会说话，双击有反应。位置记在数据里。</p>
+        </div>
+      </section>
+
       <section class="card danger-zone">
         <div class="card-hd"><h3 class="text-danger">清空全部数据</h3></div>
         <div class="card-bd">
@@ -168,6 +185,11 @@ function paint(el) {
 }
 
 function bind(el) {
+  /* 桌面宠物 */
+  el.querySelectorAll('[data-act="pet-show"]').forEach(b => b.addEventListener('click', () => { showPet(); toast('宠物已显示'); }));
+  el.querySelectorAll('[data-act="pet-hide"]').forEach(b => b.addEventListener('click', () => { hidePet(); toast('宠物已隐藏'); }));
+  el.querySelectorAll('[data-act="pet-reset"]').forEach(b => b.addEventListener('click', () => { resetPet(); toast('宠物回到原位'); }));
+
   /* 主题 */
   el.querySelectorAll('[data-act="theme"]').forEach(b => b.addEventListener('click', () => {
     const mode = b.dataset.theme;

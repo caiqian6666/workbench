@@ -4,6 +4,7 @@ import { store } from './store.js';
 import { hhmm, fmtFullCN } from './util.js';
 import { toast } from './ui.js';
 import { initAmbient } from './ambient.js';
+import { initPet } from './pet.js';
 import home from './views/home.js';
 import plan from './views/plan.js';
 import media from './views/media.js';
@@ -296,6 +297,9 @@ async function boot() {
   applyTheme(store.state.settings?.theme || 'dark');
   initSaveIndicator();
   store.subscribe(() => refresh());
+
+  /* 桌面宠物 */
+  initPet();
   window.addEventListener('hashchange', () => render({ animate: true }));
 
   /* 手动保存按钮 */

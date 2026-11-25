@@ -783,3 +783,69 @@ a.card:hover, .card.hoverable:hover { border-color: var(--line-strong); box-shad
   }
   .hub-list .hub-node .hub-metric { margin-left: auto; }
 }
+/* ---------- 28. 桌面宠物 ---------- */
+.pet-root { position: fixed; inset: 0; z-index: 45; pointer-events: none; }
+.pet {
+  position: absolute;
+  pointer-events: auto;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  transition: transform .2s var(--ease);
+  filter: drop-shadow(0 14px 26px rgba(0, 0, 0, .5));
+}
+.pet[hidden] { display: none; }
+.pet img { display: block; height: 150px; width: auto; pointer-events: none; }
+.pet-body { animation: petBob 4.6s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes petBob {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-5px) rotate(-.6deg); }
+}
+.pet.is-dragging { cursor: grabbing; transform: scale(1.04) rotate(-3deg); }
+.pet.is-poked .pet-body { animation: petPoke .42s var(--ease); }
+@keyframes petPoke {
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(.94) rotate(2deg); }
+  70% { transform: scale(1.03) rotate(-1deg); }
+}
+.pet.is-jumping .pet-body { animation: petJump .6s var(--ease); }
+@keyframes petJump {
+  0%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-28px) rotate(-4deg); }
+  65% { transform: translateY(0); }
+  82% { transform: translateY(-6px); }
+}
+.pet.is-perched .pet-body { animation: petSettle .55s var(--ease); }
+@keyframes petSettle {
+  0% { transform: translateY(-8px) scale(1.03); }
+  60% { transform: translateY(2px) scale(.98); }
+  100% { transform: translateY(0) scale(1); }
+}
+.pet-bubble {
+  position: absolute; bottom: 100%; left: 50%;
+  transform: translate(-50%, 8px);
+  margin-bottom: 8px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: var(--surface-solid, #10151c);
+  color: var(--text);
+  font-size: 12px; line-height: 1.35;
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-2);
+  opacity: 0; pointer-events: none;
+  transition: opacity .2s var(--ease), transform .2s var(--ease);
+}
+.pet-bubble.on { opacity: 1; transform: translate(-50%, 0); }
+.pet-bubble::after {
+  content: ""; position: absolute; left: 50%; top: 100%;
+  width: 8px; height: 8px; transform: translate(-50%, -5px) rotate(45deg);
+  background: inherit; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pet-body, .pet.is-poked .pet-body, .pet.is-jumping .pet-body, .pet.is-perched .pet-body { animation: none; }
+}
+@media (max-width: 860px) {
+  .pet img { height: 110px; }
+  .pet-bubble { font-size: 11px; }
+}
