@@ -20,7 +20,7 @@ describe('M10 · 环形枢纽与主题切换', () => {
   });
 
   test('首页环形枢纽：8 个板块环绕、主圆完成率、悬停让位、点击跳转', async () => {
-    await runSuite('hub', 15);
+    await runSuite('hub', 18);
   });
 
   test('背景氛围层：星空 / 粒子 / 网格 / 噪点，随主题降透明', async () => {
@@ -28,6 +28,6 @@ describe('M10 · 环形枢纽与主题切换', () => {
   });
 
   test('响应式：窄屏环形退化为卡片列表，导航收起文字', async () => {
-    await runSuite('responsive', 8);
+    await runSuite('responsive', 9);
   });
 });

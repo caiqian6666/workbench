@@ -11,19 +11,52 @@ function hubHtml(date, stats, sum) {
   const rate = stats.total ? Math.round((stats.done / stats.total) * 100) : 0;
   const C = 2 * Math.PI * 92;
 
+  /* 一个整环套在中心圆外：8 个等分扇区拼成同一个圆环 */
+  const CX = 320, RI = 134, RO = 252, GAP = 1.1;
+  const pt = (r, deg) => {
+    const rad = ((deg - 90) * Math.PI) / 180;
+    return [(CX + r * Math.cos(rad)).toFixed(2), (CX + r * Math.sin(rad)).toFixed(2)];
+  };
+  const sector = (a1, a2) => {
+    const [x1, y1] = pt(RO, a1);
+    const [x2, y2] = pt(RO, a2);
+    const [x3, y3] = pt(RI, a2);
+    const [x4, y4] = pt(RI, a1);
+    return `M${x1},${y1} A${RO},${RO} 0 0 1 ${x2},${y2} L${x3},${y3} A${RI},${RI} 0 0 0 ${x4},${y4} Z`;
+  };
+
   const nodes = [
-    { key: 'plan', hash: '#/plan', label: '今日计划', ico: '☰', ring: 'in', a: 0, metric: `${stats.done}/${stats.total} 项` },
-    { key: 'media', hash: '#/media', label: '自媒体', ico: '◉', ring: 'out', a: 45, metric: `本周 ${sum.media.value} 条` },
-    { key: 'dev', hash: '#/dev', label: '开发工作', ico: '⌗', ring: 'in', a: 90, metric: `${sum.dev.value} 个项目` },
-    { key: 'consult', hash: '#/consult', label: '咨询工作', ico: '✉', ring: 'out', a: 135, metric: `本周 ${sum.consult.value} 场` },
-    { key: 'fitness', hash: '#/fitness', label: '健身计划', ico: '⬢', ring: 'in', a: 180, metric: `本周 ${sum.fitness.value}/3` },
-    { key: 'play', hash: '#/play', label: '游戏娱乐', ico: '◈', ring: 'out', a: 225, metric: `本周 ${hoursText(sum.play.value)}` },
-    { key: 'diet', hash: '#/diet', label: '饮食计划', ico: '◐', ring: 'in', a: 270, metric: `${sum.diet.value}/4 餐` },
-    { key: 'settings', hash: '#/settings', label: '数据与设置', ico: '⚙︎', ring: 'out', a: 315, metric: '备份 · 主题' },
+    { key: 'plan', hash: '#/plan', label: '今日计划', ico: '☰', a: 0, metric: `${stats.done}/${stats.total} 项` },
+    { key: 'dev', hash: '#/dev', label: '开发工作', ico: '⌗', a: 45, metric: `${sum.dev.value} 个项目` },
+    { key: 'fitness', hash: '#/fitness', label: '健身计划', ico: '⬢', a: 90, metric: `本周 ${sum.fitness.value}/3` },
+    { key: 'diet', hash: '#/diet', label: '饮食计划', ico: '◐', a: 135, metric: `${sum.diet.value}/4 餐` },
+    { key: 'media', hash: '#/media', label: '自媒体', ico: '◉', a: 180, metric: `本周 ${sum.media.value} 条` },
+    { key: 'consult', hash: '#/consult', label: '咨询工作', ico: '✉', a: 225, metric: `本周 ${sum.consult.value} 场` },
+    { key: 'play', hash: '#/play', label: '游戏娱乐', ico: '◈', a: 270, metric: `本周 ${hoursText(sum.play.value)}` },
+    { key: 'settings', hash: '#/settings', label: '数据与设置', ico: '⚙︎', a: 315, metric: '备份 · 主题' },
   ];
+
+  const segs = nodes.map(n => {
+    const [tx, ty] = pt(193, n.a);
+    return `<a class="hub-seg" href="${n.hash}" data-key="${n.key}" aria-label="${n.label} ${n.metric}">
+        <path class="hub-seg-path" d="${sector(n.a - 22.5 + GAP, n.a + 22.5 - GAP)}"></path>
+        <text class="hub-seg-text" x="${tx}" y="${ty}" text-anchor="middle">
+          <tspan class="hub-seg-ico" x="${tx}" dy="-21">${n.ico}</tspan>
+          <tspan class="hub-seg-label" x="${tx}" dy="19">${n.label}</tspan>
+          <tspan class="hub-seg-metric" x="${tx}" dy="14">${n.metric}</tspan>
+        </text>
+      </a>`;
+  }).join('');
+
+  const list = nodes.map(n => `<a class="hub-node" href="${n.hash}" data-key="${n.key}">
+      <span class="hub-ico">${n.ico}</span>
+      <span class="hub-label">${n.label}</span>
+      <span class="hub-metric">${n.metric}</span>
+    </a>`).join('');
 
   return `<section class="hub" aria-label="板块导航">
     <div class="hub-stage">
+      <svg class="hub-ring-svg" viewBox="0 0 640 640" role="group" aria-label="板块环形导航">${segs}</svg>
       <div class="hub-core" data-key="home">
         <svg class="hub-ring" viewBox="0 0 200 200" aria-hidden="true">
           <circle class="hub-ring-bg" cx="100" cy="100" r="92"></circle>
@@ -36,11 +69,7 @@ function hubHtml(date, stats, sum) {
           <em class="hub-core-sub">${stats.done}/${stats.total} 项 · ${fmtCN(date)} ${weekdayCN(date)}</em>
         </div>
       </div>
-      ${nodes.map(n => `<a class="hub-node hub-${n.ring}" href="${n.hash}" data-key="${n.key}" style="--a:${n.a}deg">
-        <span class="hub-ico">${n.ico}</span>
-        <span class="hub-label">${n.label}</span>
-        <span class="hub-metric">${n.metric}</span>
-      </a>`).join('')}
+      <div class="hub-list">${list}</div>
     </div>
   </section>`;
 }
@@ -142,24 +171,31 @@ function paint(el) {
   </div>`;
 
   /* ---------- 事件 ---------- */
-  /* 环形枢纽：悬停时本体放大、其余让位（只改等比 scale，不改形状） */
+  /* 环形枢纽：悬停时该扇区高亮、其余让位（只改颜色与透明度，不改形状） */
   const stage = el.querySelector('.hub-stage');
   if (stage) {
+    const ring = el.querySelector('.hub-ring-svg');
     const clear = () => {
       stage.classList.remove('is-focusing');
-      stage.querySelectorAll('.hub-node.is-active').forEach(n => n.classList.remove('is-active'));
+      if (ring) ring.classList.remove('is-focusing');
+      el.querySelectorAll('.hub-seg.is-active, .hub-node.is-active')
+        .forEach(n => n.classList.remove('is-active'));
     };
-    stage.querySelectorAll('.hub-node').forEach(node => {
-      const on = () => {
-        clear();
-        node.classList.add('is-active');
-        stage.classList.add('is-focusing');
-      };
-      node.addEventListener('pointerenter', on);
-      node.addEventListener('focus', on);
-      node.addEventListener('pointerleave', clear);
-      node.addEventListener('blur', clear);
-    });
+    const bind = (nodes, box) => {
+      nodes.forEach(node => {
+        const on = () => {
+          clear();
+          node.classList.add('is-active');
+          if (box) box.classList.add('is-focusing');
+        };
+        node.addEventListener('pointerenter', on);
+        node.addEventListener('focus', on);
+        node.addEventListener('pointerleave', clear);
+        node.addEventListener('blur', clear);
+      });
+    };
+    bind(stage.querySelectorAll('.hub-seg'), ring);
+    bind(stage.querySelectorAll('.hub-node'), null);
     stage.addEventListener('pointerleave', clear);
   }
 

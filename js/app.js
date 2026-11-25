@@ -148,8 +148,8 @@ export function render(opts = {}) {
       const foot = document.createElement('div');
       foot.className = 'page-foot';
       foot.textContent = store.mode === 'local'
-        ? '工作台 v1.6 · 网页版 · 数据存在这个浏览器里，记得导出备份'
-        : '工作台 v1.6 · 数据只在这台电脑上 · 自动保存并保留 backup';
+        ? '工作台 v1.7 · 网页版 · 数据存在这个浏览器里，记得导出备份'
+        : '工作台 v1.7 · 数据只在这台电脑上 · 自动保存并保留 backup';
       inner.appendChild(foot);
     }
     initReveal();

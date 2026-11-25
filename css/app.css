@@ -714,3 +714,72 @@ a.card:hover, .card.hoverable:hover { border-color: var(--line-strong); box-shad
 @media (max-width: 900px) {
   .hub-stage::before, .hub-stage::after { display: none; }
 }
+/* ---------- 27. 环形枢纽：8 块拼成一个整环 ---------- */
+:root {
+  --hub-dim-fill: rgba(255, 255, 255, .008);
+  --hub-dim-stroke: rgba(255, 255, 255, .045);
+  --hub-dim-text: rgba(242, 245, 249, .35);
+}
+[data-theme="light"] {
+  --hub-dim-fill: rgba(255, 255, 255, .5);
+  --hub-dim-stroke: rgba(15, 23, 42, .04);
+  --hub-dim-text: rgba(11, 15, 20, .28);
+}
+.hub-stage::before, .hub-stage::after { display: none; }   /* 旧的两圈轨道线不再需要 */
+
+.hub-ring-svg {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  overflow: visible;
+}
+.hub-seg { cursor: pointer; }
+.hub-seg-path {
+  fill: var(--surface);
+  stroke: var(--line);
+  stroke-width: 1;
+  transition: fill .26s var(--ease), stroke .26s var(--ease);
+}
+.hub-seg:hover .hub-seg-path { fill: var(--accent-soft); stroke: var(--accent); }
+.hub-seg.is-active .hub-seg-path { fill: rgba(59, 130, 246, .18); stroke: var(--accent); }
+/* 让位：直接把颜色调淡（SVG 的 opacity / fill-opacity 在部分环境下不生效） */
+.hub-ring-svg.is-focusing .hub-seg:not(.is-active) .hub-seg-path { fill: var(--hub-dim-fill); stroke: var(--hub-dim-stroke); }
+.hub-ring-svg.is-focusing .hub-seg:not(.is-active) .hub-seg-label { fill: var(--hub-dim-text); }
+.hub-ring-svg.is-focusing .hub-seg:not(.is-active) .hub-seg-metric { fill: var(--hub-dim-text); }
+.hub-seg-path, .hub-seg-label, .hub-seg-metric { transition: fill .26s var(--ease), stroke .26s var(--ease); }
+
+.hub-seg-text { font-size: 12.5px; pointer-events: none; }
+.hub-seg-ico {
+  font-family: "Segoe UI Symbol", var(--font);
+  font-size: 13px; fill: var(--accent);
+  pointer-events: none;
+}
+.hub-seg-label {
+  font-size: 12.5px; font-weight: 500; fill: var(--text);
+  pointer-events: none;
+}
+.hub-seg-metric { font-size: 9.5px; fill: var(--text-3); pointer-events: none; }
+.hub-seg:hover .hub-seg-label,
+.hub-seg.is-active .hub-seg-label { fill: var(--accent); }
+.hub-seg:hover .hub-seg-metric { fill: var(--text-2); }
+
+.hub-core { z-index: 2; }
+.hub-list { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hub-seg, .hub-seg-path { transition: none; }
+}
+
+@media (max-width: 900px) {
+  .hub-ring-svg { display: none; }
+  .hub-list {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+    width: 100%; grid-column: 1 / -1;
+  }
+  .hub-list .hub-node {
+    position: static; transform: none;
+    width: auto; height: 58px; border-radius: var(--r-lg);
+    flex-direction: row; justify-content: flex-start; gap: 8px;
+    padding: 0 12px; text-align: left;
+  }
+  .hub-list .hub-node .hub-metric { margin-left: auto; }
+}

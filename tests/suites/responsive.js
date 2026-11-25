@@ -27,9 +27,10 @@ export async function run() {
   const ww = wide.contentWindow;
   ok('桌面端应用启动', wd.documentElement.dataset.booted === '1');
 
-  const nodeWide = wd.querySelector('.hub-node');
-  const posWide = ww.getComputedStyle(nodeWide).position;
-  ok('桌面端板块是绝对定位（环形）', posWide === 'absolute', posWide);
+  const ringWide = ww.getComputedStyle(wd.querySelector('.hub-ring-svg')).display;
+  ok('桌面端显示整环', ringWide !== 'none', ringWide);
+  const listWide = ww.getComputedStyle(wd.querySelector('.hub-list')).display;
+  ok('桌面端不显示卡片列表', listWide === 'none', listWide);
 
   const labelWide = ww.getComputedStyle(wd.querySelector('.nav-label')).display;
   ok('桌面端导航显示文字标签', labelWide !== 'none', labelWide);
@@ -40,12 +41,16 @@ export async function run() {
   const nw = narrow.contentWindow;
   ok('窄屏应用启动', nd.documentElement.dataset.booted === '1');
 
-  const nodeNarrow = nd.querySelector('.hub-node');
-  const posNarrow = nw.getComputedStyle(nodeNarrow).position;
-  ok('窄屏板块改为常规流（卡片列表）', posNarrow === 'static', posNarrow);
+  const ringNarrow = nw.getComputedStyle(nd.querySelector('.hub-ring-svg')).display;
+  ok('窄屏隐藏整环', ringNarrow === 'none', ringNarrow);
 
-  const gridCols = nw.getComputedStyle(nd.querySelector('.hub-stage')).gridTemplateColumns;
-  ok('窄屏环形区域变成两列网格', (gridCols.split(' ').length === 2), gridCols);
+  const listNarrow = nw.getComputedStyle(nd.querySelector('.hub-list'));
+  ok('窄屏改为卡片列表', listNarrow.display === 'grid', listNarrow.display);
+  ok('窄屏列表两列', listNarrow.gridTemplateColumns.split(' ').length === 2, listNarrow.gridTemplateColumns);
+
+  const nodeNarrow = nd.querySelector('.hub-node');
+  ok('窄屏卡片是常规流', nw.getComputedStyle(nodeNarrow).position === 'static',
+    nw.getComputedStyle(nodeNarrow).position);
 
   const labelNarrow = nw.getComputedStyle(nd.querySelector('.nav-label')).display;
   ok('窄屏导航收起文字，只留图标', labelNarrow === 'none', labelNarrow);
