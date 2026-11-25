@@ -18,6 +18,12 @@ foreach ($i in 'icon-192.png', 'icon-512.png') {
     Copy-Item (Join-Path $root "assets\$i") $assetsOut
 }
 
+# 宠物立绘（assets\pet\）——网页版也要带上，否则桌宠是破图
+$petDir = Join-Path $root 'assets\pet'
+if (Test-Path $petDir) {
+    Copy-Item $petDir $assetsOut -Recurse
+}
+
 $files = Get-ChildItem $Out -Recurse -File
 Write-Host ""
 Write-Host "  网页版已打包到: $Out" -ForegroundColor Green
