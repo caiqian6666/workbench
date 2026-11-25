@@ -40,12 +40,12 @@ const MOD_COLOR = {
 function summaryCard(s) {
   const accent = MOD_COLOR[s.title] || 'var(--primary)';
   if (s.empty) {
-    return `<a class="card sum-card" href="${s.href}" style="--accent:${accent};display:block;padding:15px 18px 15px 20px;color:inherit">
+    return `<a class="card sum-card hoverable" href="${s.href}" style="--accent-line:${accent}">
       <div class="sum-title"><i class="sum-dot"></i>${s.title}</div>
       <div class="sum-main" style="color:var(--faint);font-weight:500">还没开始</div>
     </a>`;
   }
-  return `<a class="card sum-card" href="${s.href}" style="--accent:${accent};display:block;padding:15px 18px 15px 20px;color:inherit">
+  return `<a class="card sum-card hoverable" href="${s.href}" style="--accent-line:${accent}">
     <div class="sum-title"><i class="sum-dot"></i>${s.title}</div>
     <div class="sum-main">${esc(s.main)}</div>
     <div class="sum-sub">${esc(s.sub)}</div>
@@ -95,7 +95,7 @@ function paint(el) {
       </section>
     </div>
 
-    <div class="grid grid-3" id="summary">
+    <div class="bento" id="summary">
       ${[sum.media, sum.dev, sum.consult, sum.fitness, sum.diet, sum.play].map(summaryCard).join('')}
     </div>
   </div>`;

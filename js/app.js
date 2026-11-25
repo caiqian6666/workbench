@@ -3,6 +3,7 @@
 import { store } from './store.js';
 import { hhmm, fmtFullCN } from './util.js';
 import { toast } from './ui.js';
+import { initAmbient } from './ambient.js';
 import home from './views/home.js';
 import plan from './views/plan.js';
 import media from './views/media.js';
@@ -127,9 +128,6 @@ export function render(opts = {}) {
   document.querySelectorAll('.nav-item').forEach(el => {
     el.classList.toggle('on', el.dataset.key === key);
   });
-  document.querySelectorAll('.dock-item').forEach(el => {
-    el.classList.toggle('on', el.dataset.key === key);
-  });
 
   view.dataset.dir = dir;
   if (opts.animate) {
@@ -150,14 +148,67 @@ export function render(opts = {}) {
       const foot = document.createElement('div');
       foot.className = 'page-foot';
       foot.textContent = store.mode === 'local'
-        ? '工作台 v1.3 · 网页版 · 数据存在这个浏览器里，记得导出备份'
-        : '工作台 v1.3 · 数据只在这台电脑上 · 自动保存并保留 backup';
+        ? '工作台 v1.4 · 网页版 · 数据存在这个浏览器里，记得导出备份'
+        : '工作台 v1.4 · 数据只在这台电脑上 · 自动保存并保留 backup';
       inner.appendChild(foot);
     }
+    initReveal();
   } catch (err) {
     console.error(err);
     errorView(view, String((err && err.stack) || err));
   }
+}
+
+/* ---------- 进场的错落出现（IntersectionObserver） ---------- */
+let revealIO = null;
+let revealTimer = null;
+
+function initReveal() {
+  const items = [...view.querySelectorAll('.view-inner > *, .view-inner .card')];
+  const seen = new Set();
+  const list = [];
+  for (const el of items) {
+    if (seen.has(el)) continue;
+    seen.add(el);
+    list.push(el);
+  }
+  if (!list.length) return;
+
+  if (revealIO) revealIO.disconnect();
+  clearTimeout(revealTimer);
+
+  if (!('IntersectionObserver' in window)) {
+    list.forEach(el => el.classList.add('in'));
+    return;
+  }
+
+  // 首屏内容直接显示（不做延迟），只有需要滚动才出现的内容才走进场动画
+  const vh = view.clientHeight || window.innerHeight;
+  const pending = [];
+  list.forEach((el, i) => {
+    el.style.setProperty('--i', String(Math.min(i, 10)));
+    const rect = el.getBoundingClientRect();
+    if (rect.top < vh * 0.92) {
+      el.classList.add('in');
+    } else {
+      el.classList.add('reveal');
+      pending.push(el);
+    }
+  });
+  if (!pending.length) return;
+
+  revealIO = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (e.isIntersecting) {
+        e.target.classList.add('in');
+        revealIO.unobserve(e.target);
+      }
+    }
+  }, { root: view, threshold: 0.06, rootMargin: '0px 0px -40px 0px' });
+
+  pending.forEach(el => revealIO.observe(el));
+  // 兜底：1.2 秒后强制显示，避免任何环境下卡在透明态
+  revealTimer = setTimeout(() => pending.forEach(el => el.classList.add('in')), 1200);
 }
 
 export function refresh() { if (currentKey) render(); }
@@ -230,21 +281,12 @@ function renderToday() {
   todayLabel.textContent = `${fmtFullCN(d)}  ${clock}`;
 }
 
-/* ---------- Dock ---------- */
-function buildDock() {
-  const dock = document.getElementById('dock');
-  if (!dock) return;
-  dock.innerHTML = ALL.map(it => `<a class="dock-item" href="${it.hash}" data-key="${it.key}" title="${it.label}" aria-label="${it.label}">
-      <span class="dock-ico">${it.ico}</span><span class="dock-dot"></span>
-    </a>`).join('');
-}
-
 /* ---------- 启动 ---------- */
 async function boot() {
   buildNav();
-  buildDock();
   renderToday();
   applyTheme('auto');
+  initAmbient();
 
   try {
     await store.load();
