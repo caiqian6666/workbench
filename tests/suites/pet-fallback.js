@@ -28,6 +28,7 @@ export async function run() {
   /* 基线：能播的浏览器里，大肥鱼是 video */
   const feiyu = d().getElementById('pet-feiyu');
   ok('基线：大肥鱼是 video', !!feiyu && feiyu.querySelectorAll('video').length >= 1);
+  if (!feiyu) return checks;   // 应用没起来时别往下崩，把上面的失败信息带回去
 
   /* 1. 切走 → 全暂停 */
   Object.defineProperty(d(), 'hidden', { configurable: true, get: () => true });

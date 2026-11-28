@@ -24,7 +24,8 @@ const SCALE_MIN = 0.7;
 const SCALE_MAX = 1.4;
 
 /* 皮肤表：anims 为 null 就是静态立绘（<img>），否则用 <video> 播动画；
-   anims 的值是数组时随机挑一段（点击回应有好几套）。 */
+   anims 的值是数组时随机挑一段（点击回应有好几套）。
+   actions 是右键菜单里的互动选项，clips 为数组时随机挑一段。 */
 export const PET_SKINS = {
   custom: { poster: 'assets/pet/pet.png', anims: null },
   feiyu: {
@@ -38,13 +39,20 @@ export const PET_SKINS = {
       sleep: 'sleep.webm',
       wake: 'wake.webm',
     },
+    actions: [
+      { id: 'eat', label: '干饭', clips: ['eat.webm', 'eat2.webm'] },
+      { id: 'dance', label: '跳舞', clips: ['dance.webm', 'dance2.webm'] },
+      { id: 'code', label: '写代码', clips: ['code.webm'] },
+      { id: 'desk', label: '敲桌面', clips: ['desk.webm'] },
+    ],
     memes: ['可爱.png', '压力一只大肥鱼.png', '厉害了我的鲸.png'],
   },
 };
 
-/* 状态机优先级：drag > poke > wake > sleep > drowse > idle（只挡自动降级，用户主动触发走 force） */
-const STATE_RANK = { idle: 0, drowse: 1, sleep: 2, wake: 3, poke: 4, drag: 5 };
-const LOOPING = { idle: true, sleep: true, drag: true, poke: false, drowse: false, wake: false };
+/* 状态机优先级：drag > action > poke > wake > sleep > drowse > idle（只挡自动降级，用户主动触发走 force） */
+const STATE_RANK = { idle: 0, drowse: 1, sleep: 2, wake: 3, poke: 4, action: 5, drag: 6 };
+const LOOPING = { idle: true, sleep: true, drag: true, poke: false, drowse: false, wake: false, action: false };
+const ACTION_MAX_MS = 11500;   // 菜单动作最多演这么久（素材 10 秒，兜底防卡）
 
 const DEFAULT_ENTRIES = [
   { id: 'custom', skin: 'custom', x: null, y: null, hidden: false, scale: 1 },
@@ -199,9 +207,13 @@ function applyTo(pet) {
 
 /* ---------------- 动画状态机（只对带 anims 的皮肤生效） ---------------- */
 
-function setState(pet, next, force = false) {
+function setState(pet, next, force = false, clipOverride = null) {
   if (!pet || !pet.layers || pet.state === next) return;
   if (!force && STATE_RANK[next] < STATE_RANK[pet.state] && next !== 'idle') return;
+
+  const animDef = clipOverride || (PET_SKINS[pet.skin].anims[next] || '');
+  const file = Array.isArray(animDef) ? animDef[(Math.random() * animDef.length) | 0] : animDef;
+  if (!file) return;
 
   pet.state = next;
   pet.el.dataset.state = next;
@@ -209,8 +221,6 @@ function setState(pet, next, force = false) {
   const from = pet.front;
   const to = pet.layers.find(l => l !== from);
   to.loop = !!LOOPING[next];
-  const animDef = PET_SKINS[pet.skin].anims[next];
-  const file = Array.isArray(animDef) ? animDef[(Math.random() * animDef.length) | 0] : animDef;
   to.src = `${PET_SKINS[pet.skin].dir}/${file}`;
   try { to.currentTime = 0; } catch { /* 还没 metadata */ }
   to.classList.add('on');
@@ -226,10 +236,12 @@ function setState(pet, next, force = false) {
   }, FADE_MS);
 
   clearTimeout(pet.pokeTimer);
-  if (next === 'poke' || next === 'wake') {
-    const cap = next === 'wake' ? WAKE_MAX_MS : POKE_MAX_MS;
+  if (next === 'poke' || next === 'wake' || next === 'action') {
+    const cap = next === 'wake' ? WAKE_MAX_MS : next === 'action' ? ACTION_MAX_MS : POKE_MAX_MS;
     pet.pokeTimer = setTimeout(() => {
-      if (pet.state === next) setState(pet, 'idle');
+      if (pet.state !== next) return;
+      if (next === 'action') { setState(pet, 'idle'); touch(pet); }
+      else setState(pet, 'idle');
     }, cap);
   }
 }
@@ -350,6 +362,69 @@ function showMeme(pet) {
   img.style.setProperty('--rot', `${((Math.random() * 24) - 12).toFixed(0)}deg`);
   pet.el.appendChild(img);
   pet.memeTimer = setTimeout(() => img.remove(), 2400);
+}
+
+/* ---------------- 右键互动菜单 ---------------- */
+
+let menuEl = null;
+
+/** 演一段菜单动作（吃东西 / 跳舞 / 写代码 / 敲桌面），演完回 idle */
+function playAction(pet, actionId) {
+  if (!pet || !pet.layers) return;
+  const actions = (PET_SKINS[pet.skin] && PET_SKINS[pet.skin].actions) || [];
+  const action = actions.find(a => a.id === actionId);
+  if (!action) return;
+  clearTimeout(pet.sleepTimer);
+  clearTimeout(pet.drowseTimer);
+  const clip = Array.isArray(action.clips) ? action.clips[(Math.random() * action.clips.length) | 0] : action.clips;
+  setState(pet, 'action', true, clip);
+}
+
+function hideMenu() {
+  if (!menuEl) return;
+  menuEl.remove();
+  menuEl = null;
+  document.removeEventListener('pointerdown', onMenuOutside);
+  document.removeEventListener('keydown', onMenuKey);
+}
+
+function onMenuOutside(e) {
+  if (menuEl && menuEl.contains(e.target)) return;
+  hideMenu();
+}
+
+function onMenuKey(e) {
+  if (e.key === 'Escape') hideMenu();
+}
+
+function showMenu(pet, x, y) {
+  hideMenu();
+  const actions = (PET_SKINS[pet.skin] && PET_SKINS[pet.skin].actions) || [];
+  if (!actions.length) return;
+
+  menuEl = document.createElement('div');
+  menuEl.className = 'pet-menu';
+  menuEl.setAttribute('role', 'menu');
+  for (const a of actions) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role', 'menuitem');
+    b.dataset.action = a.id;
+    b.textContent = a.label;
+    b.addEventListener('click', () => {
+      playAction(pet, a.id);
+      hideMenu();
+    });
+    menuEl.appendChild(b);
+  }
+  document.body.appendChild(menuEl);
+
+  const r = menuEl.getBoundingClientRect();
+  menuEl.style.left = Math.max(8, Math.min(x, window.innerWidth - r.width - 8)) + 'px';
+  menuEl.style.top = Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) + 'px';
+
+  document.addEventListener('pointerdown', onMenuOutside, { capture: true });
+  document.addEventListener('keydown', onMenuKey);
 }
 
 /* ---------------- 能力检测 ---------------- */
@@ -473,6 +548,7 @@ function createPet(entry) {
         if (pet.state === 'poke') setState(pet, 'idle');
         else if (pet.state === 'drowse') setState(pet, 'sleep');
         else if (pet.state === 'wake') setState(pet, 'idle');
+        else if (pet.state === 'action') { setState(pet, 'idle'); touch(pet); }
       });
     }
   }
@@ -482,6 +558,10 @@ function createPet(entry) {
   el.addEventListener('pointerup', e => onUp(pet, e));
   el.addEventListener('pointercancel', e => onUp(pet, e));
   el.addEventListener('dblclick', () => onDouble(pet));
+  el.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (pet.layers) showMenu(pet, e.clientX, e.clientY);
+  });
   el.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
@@ -520,6 +600,8 @@ export function initPet() {
 
   const custom = pets.find(p => p.skin === 'custom');
   if (custom && !custom.el.hidden) setTimeout(() => say(custom, '我回来啦'), 900);
+  const feiyuPet = pets.find(p => p.skin === 'feiyu');
+  if (feiyuPet && !feiyuPet.el.hidden) setTimeout(() => say(feiyuPet, '右键我，有惊喜'), 2200);
 
   window.addEventListener('resize', () => { for (const pet of pets) applyTo(pet); });
 

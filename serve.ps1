@@ -415,6 +415,7 @@ try {
         try {
             $client.NoDelay = $true
             $client.ReceiveTimeout = 10000
+            $client.SendTimeout = 10000
             $stream = $client.GetStream()
             $req = Read-Request $stream
             if ($null -ne $req) { Handle-Request $stream $req }

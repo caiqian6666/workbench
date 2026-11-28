@@ -8,7 +8,7 @@
    2. video 要在 run() 的第一件事就建好并开始加载，再去做其它 fetch；否则页面
       一旦没有挂着的网络请求，虚拟时间会直接跑到底，视频来不及解码。 */
 
-const ANIMS = ['idle', 'poke', 'poke2', 'drag', 'drowse', 'sleep', 'wake'];
+const ANIMS = ['idle', 'poke', 'poke2', 'drag', 'drowse', 'sleep', 'wake', 'eat', 'eat2', 'dance', 'dance2', 'code', 'desk'];
 const MIN_BYTES = 150 * 1024;
 const MAX_BYTES = 1.5 * 1024 * 1024;
 
