@@ -49,6 +49,8 @@ function Get-Mime([string]$path) {
         ".json" { return "application/json; charset=utf-8" }
         ".svg"  { return "image/svg+xml" }
         ".png"  { return "image/png" }
+        ".webm" { return "video/webm" }
+        ".mp4"  { return "video/mp4" }
         ".ico"  { return "image/x-icon" }
         ".txt"  { return "text/plain; charset=utf-8" }
         ".md"   { return "text/plain; charset=utf-8" }

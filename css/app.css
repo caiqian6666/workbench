@@ -793,10 +793,37 @@ a.card:hover, .card.hoverable:hover { border-color: var(--line-strong); box-shad
   touch-action: none;
   transition: transform .2s var(--ease);
   filter: drop-shadow(0 14px 26px rgba(0, 0, 0, .5));
+  --pet-h: 150px;
 }
 .pet[hidden] { display: none; }
-.pet img { display: block; height: 150px; width: auto; pointer-events: none; }
-.pet-body { animation: petBob 4.6s ease-in-out infinite; transform-origin: 50% 90%; }
+.pet img { display: block; height: var(--pet-h); width: auto; pointer-events: none; }
+.pet-body { position: relative; animation: petBob 4.6s ease-in-out infinite; transform-origin: 50% 90%; }
+
+/* 大肥鱼：两层 video 交叉淡入，尺寸按 16:9 跟 --pet-h 走 */
+.pet[data-skin="feiyu"] .pet-body { width: calc(var(--pet-h) * 16 / 9); height: var(--pet-h); }
+.pet-video {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .2s linear;
+}
+.pet-video.on { opacity: 1; }
+
+/* 设置页里的宠物行 */
+.pet-rows { display: flex; flex-direction: column; gap: 8px; }
+.pet-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+.pet-row-name { font-weight: 600; font-size: 13px; }
+.pet-row .hint { font-size: 11px; }
+.pet-row .spacer { flex: 1; }
+.pet-row .pet-scale { width: 120px; }
 @keyframes petBob {
   0%, 100% { transform: translateY(0) rotate(0deg); }
   50% { transform: translateY(-5px) rotate(-.6deg); }
@@ -846,6 +873,6 @@ a.card:hover, .card.hoverable:hover { border-color: var(--line-strong); box-shad
   .pet-body, .pet.is-poked .pet-body, .pet.is-jumping .pet-body, .pet.is-perched .pet-body { animation: none; }
 }
 @media (max-width: 860px) {
-  .pet img { height: 110px; }
+  .pet { --pet-h: 110px; }
   .pet-bubble { font-size: 11px; }
 }

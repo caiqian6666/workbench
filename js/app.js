@@ -4,7 +4,7 @@ import { store } from './store.js';
 import { hhmm, fmtFullCN } from './util.js';
 import { toast } from './ui.js';
 import { initAmbient } from './ambient.js';
-import { initPet } from './pet.js';
+import { initPet, normalizePet, syncPet, setPetHidden, setPetScale, setVideoSupport, PET_SKINS } from './pet.js';
 import home from './views/home.js';
 import plan from './views/plan.js';
 import media from './views/media.js';
@@ -220,6 +220,9 @@ export function applyTheme(mode) {
   const dark = themeMode === 'dark' || (themeMode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   document.documentElement.dataset.themeMode = themeMode;
+  /* 氛围层的模式标记跟着主题立即落定：不依赖下一帧 rAF（无头/后台标签页里帧会被压到很稀） */
+  const ambient = document.getElementById('ambient');
+  if (ambient) ambient.dataset.mode = dark ? 'dark' : 'light';
 }
 
 /* ---------- 保存状态灯 ---------- */
@@ -387,7 +390,10 @@ async function boot() {
   }
 
   // 供自动化测试与排查使用
-  window.__wb = { store, render, refresh, applyTheme, mode: store.mode };
+  window.__wb = {
+    store, render, refresh, applyTheme, mode: store.mode,
+    pet: { initPet, normalizePet, syncPet, setPetHidden, setPetScale, setVideoSupport, PET_SKINS },
+  };
 }
 
 boot();

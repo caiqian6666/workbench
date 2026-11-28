@@ -25,6 +25,9 @@ Copy-Item (Join-Path $root 'js') $desktop -Recurse
 $assets = Join-Path $desktop 'assets'
 New-Item -ItemType Directory -Path $assets -Force | Out-Null
 Get-ChildItem (Join-Path $root 'assets') -File | Where-Object { $_.Name -like 'icon*' } | Copy-Item -Destination $assets
+# 宠物素材（assets\pet\ 整个目录：立绘 + 大肥鱼五段动画 + 表情包），漏了电脑版会破图
+$petAssets = Join-Path $root 'assets\pet'
+if (Test-Path $petAssets) { Copy-Item $petAssets $assets -Recurse }
 $tools = Join-Path $desktop 'tools'
 New-Item -ItemType Directory -Path $tools -Force | Out-Null
 Copy-Item (Join-Path $root 'tools\setup-shortcut.ps1') $tools

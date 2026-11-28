@@ -1,38 +1,129 @@
-/* 工作台 · 桌面宠物
-   原生实现：可拖动、能停在卡片（界面框）上、点一下说话、连点两下有反应。
-   位置与显隐存在 settings.pet 里，跟着数据走，换电脑也在原处。 */
+/* 工作台 · 桌面宠物（多实例）
+   两只起步：
+   - custom：用户立绘（静态图，可拖、能停在卡片上、点一下说话、双击有反应）
+   - feiyu ：大肥鱼（WebM 动画播放层 + 状态机 idle / poke / drag / sleep）
+
+   数据在 settings.pet：
+     { x, y, hidden,                          // 旧字段，镜像 custom，兼容旧数据与旧测试
+       list: [ { id, skin, x, y, hidden, scale }, ... ] }
+   位置与显隐跟着数据走，换电脑也在原处。 */
 
 import { store } from './store.js';
-import { esc } from './util.js';
 import { planItems, planStats } from './model.js';
 import { today } from './util.js';
 
-const PET_H = 150;          // 显示高度（px）
+const PET_H = 150;          // 基准显示高度（px）
 const SNAP = 56;            // 离卡片顶边多近就吸附上去
 const CLICK_SLOP = 6;       // 移动超过这个距离算拖动，不算点击
+const FADE_MS = 200;        // 动画切换的交叉淡入时长
+const POKE_MAX_MS = 3800;   // 点击回应最多演这么久（素材本身是 10 秒整段，不截会显得卡住）
+const DROWSE_AFTER_MS = 60 * 1000;      // 静止一分钟先打个哈欠
+const SLEEP_AFTER_MS = 3 * 60 * 1000;   // 静止三分钟才睡着
+const SCALE_MIN = 0.7;
+const SCALE_MAX = 1.4;
 
-const IDLE_LINES = [
-  '今天也一起加油',
-  '记得喝水',
-  '累了就歇会儿',
-  '我在这儿待着',
-  '双击我试试',
-  '桌面有点空，安排点事吧'
+/* 皮肤表：anims 为 null 就是静态立绘（<img>），否则用 <video> 播动画 */
+export const PET_SKINS = {
+  custom: { poster: 'assets/pet/pet.png', anims: null },
+  feiyu: {
+    poster: 'assets/pet/feiyu/poster.png',
+    dir: 'assets/pet/feiyu',
+    anims: {
+      idle: 'idle.webm',
+      poke: 'poke.webm',
+      drag: 'drag.webm',
+      drowse: 'drowse.webm',
+      sleep: 'sleep.webm',
+    },
+  },
+};
+
+/* 状态机优先级：drag > poke > sleep > drowse > idle（只挡自动降级，用户主动触发走 force） */
+const STATE_RANK = { idle: 0, drowse: 1, sleep: 2, poke: 3, drag: 4 };
+const LOOPING = { idle: true, sleep: true, drag: true, poke: false, drowse: false };
+
+const DEFAULT_ENTRIES = [
+  { id: 'custom', skin: 'custom', x: null, y: null, hidden: false, scale: 1 },
+  { id: 'feiyu', skin: 'feiyu', x: null, y: null, hidden: false, scale: 1 },
 ];
 
 let root = null;
-let el = null;
-let bubbleEl = null;
-let timer = 0;
-let drag = null;
+const pets = [];            // 运行时实例
 
-function settingsPet() {
+/* ---------------- 数据 ---------------- */
+
+function clampScale(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 1;
+  return Math.max(SCALE_MIN, Math.min(SCALE_MAX, Math.round(n * 100) / 100));
+}
+
+function fixEntry(e, fallbackSkin) {
+  const skin = (e && e.skin) || fallbackSkin || (e && e.id) || 'custom';
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  return {
+    id: (e && e.id) || skin,
+    skin,
+    x: num(e && e.x),
+    y: num(e && e.y),
+    hidden: !!(e && e.hidden),
+    scale: clampScale(e && e.scale),
+  };
+}
+
+/** 纯函数：把任意年代的 settings.pet 归一成 { list }
+    旧格式 { x, y, hidden } → 单个 custom 条目，位置原样保留。 */
+export function normalizePet(pet) {
+  const src = (pet && typeof pet === 'object') ? pet : {};
+  if (Array.isArray(src.list) && src.list.length) {
+    return { ...src, list: src.list.map(e => fixEntry(e)) };
+  }
+  return {
+    ...src,
+    list: [
+      fixEntry({ id: 'custom', skin: 'custom', x: src.x, y: src.y, hidden: src.hidden }, 'custom'),
+      fixEntry({ id: 'feiyu', skin: 'feiyu' }, 'feiyu'),
+    ],
+  };
+}
+
+function petSettings() {
   const s = store.state.settings || (store.state.settings = {});
-  if (!s.pet || typeof s.pet !== 'object') s.pet = { x: null, y: null, hidden: false };
+  const next = normalizePet(s.pet);
+  /* 结构变了才回写，避免每次读都触发保存 */
+  if (JSON.stringify(s.pet) !== JSON.stringify(next)) s.pet = next;
   return s.pet;
 }
 
-function clamp(x, y) {
+function entryOf(id) {
+  const p = petSettings();
+  return p.list.find(e => e.id === id) || null;
+}
+
+/** 写一个实例的位置；custom 同步旧字段，兼容旧数据与旧测试 */
+function persistPos(id, x, y) {
+  store.update(s => {
+    const p = normalizePet(s.settings.pet);
+    const e = p.list.find(it => it.id === id);
+    if (e) { e.x = Math.round(x); e.y = Math.round(y); e.hidden = false; }
+    if (id === 'custom') { p.x = Math.round(x); p.y = Math.round(y); p.hidden = false; }
+    s.settings.pet = p;
+  }, { silent: true });
+}
+
+function persistFlag(id, patch) {
+  store.update(s => {
+    const p = normalizePet(s.settings.pet);
+    const e = p.list.find(it => it.id === id);
+    if (e) Object.assign(e, patch);
+    if (id === 'custom' && 'hidden' in patch) p.hidden = !!patch.hidden;
+    s.settings.pet = p;
+  }, { silent: true });
+}
+
+/* ---------------- 通用工具 ---------------- */
+
+function clampPos(x, y) {
   const w = window.innerWidth;
   const h = window.innerHeight;
   return {
@@ -41,24 +132,17 @@ function clamp(x, y) {
   };
 }
 
-function apply() {
-  if (!el) return;
-  const p = settingsPet();
-  el.hidden = !!p.hidden;
-  if (p.hidden) return;
-  const pos = (p.x == null || p.y == null)
-    ? { x: window.innerWidth - 190, y: window.innerHeight - PET_H - 28 }
-    : clamp(p.x, p.y);
-  el.style.left = pos.x + 'px';
-  el.style.top = pos.y + 'px';
+function defaultPos(id) {
+  if (id === 'feiyu') return { x: 40, y: window.innerHeight - PET_H - 40 };
+  return { x: window.innerWidth - 190, y: window.innerHeight - PET_H - 28 };
 }
 
-function say(text, ms = 3200) {
-  if (!bubbleEl) return;
-  bubbleEl.textContent = text;
-  bubbleEl.classList.add('on');
-  clearTimeout(timer);
-  timer = setTimeout(() => bubbleEl.classList.remove('on'), ms);
+function say(pet, text, ms = 3200) {
+  if (!pet || !pet.bubble) return;
+  pet.bubble.textContent = text;
+  pet.bubble.classList.add('on');
+  clearTimeout(pet.sayTimer);
+  pet.sayTimer = setTimeout(() => pet.bubble.classList.remove('on'), ms);
 }
 
 function planLine() {
@@ -81,10 +165,10 @@ function reaction() {
 }
 
 /* 停靠：找脚下最近的卡片，把宠物放到卡片顶边上 */
-function perch(cx, cy) {
+function perch(pet, cx, cy) {
   const under = document.elementsFromPoint(cx, cy);
   for (const node of under) {
-    if (el.contains(node)) continue;
+    if (pet.el.contains(node)) continue;
     const card = node.closest && node.closest('.card, .topbar');
     if (!card) continue;
     const r = card.getBoundingClientRect();
@@ -94,109 +178,359 @@ function perch(cx, cy) {
   return null;
 }
 
-function savePos(x, y) {
-  store.update(s => {
-    s.settings.pet = { ...(s.settings.pet || {}), x: Math.round(x), y: Math.round(y), hidden: false };
-  }, { silent: true });
+function applyTo(pet) {
+  const e = entryOf(pet.id);
+  pet.el.hidden = !!(e && e.hidden);
+  const scale = clampScale(e && e.scale);
+  pet.el.style.setProperty('--pet-h', Math.round(PET_H * scale) + 'px');
+  pet.el.dataset.skin = pet.skin;
+  pet.el.dataset.state = pet.state || 'idle';
+  if (pet.el.hidden) return;
+  const base = defaultPos(pet.id);
+  const pos = (e && e.x != null && e.y != null) ? clampPos(e.x, e.y) : base;
+  pet.pos = pos;
+  pet.el.style.left = pos.x + 'px';
+  pet.el.style.top = pos.y + 'px';
 }
 
-function onDown(e) {
+/* ---------------- 动画状态机（只对带 anims 的皮肤生效） ---------------- */
+
+function setState(pet, next, force = false) {
+  if (!pet || !pet.layers || pet.state === next) return;
+  if (!force && STATE_RANK[next] < STATE_RANK[pet.state] && next !== 'idle') return;
+
+  pet.state = next;
+  pet.el.dataset.state = next;
+
+  const from = pet.front;
+  const to = pet.layers.find(l => l !== from);
+  to.loop = !!LOOPING[next];
+  to.src = `${PET_SKINS[pet.skin].dir}/${PET_SKINS[pet.skin].anims[next]}`;
+  try { to.currentTime = 0; } catch { /* 还没 metadata */ }
+  to.classList.add('on');
+  const playing = to.play();
+  if (playing && playing.catch) playing.catch(() => { /* 自动播放被拦时不抛到控制台 */ });
+
+  pet.front = to;
+  setTimeout(() => {
+    from.classList.remove('on');
+    try { from.pause(); } catch { /* 已经停了 */ }
+  }, FADE_MS);
+
+  clearTimeout(pet.pokeTimer);
+  if (next === 'poke') {
+    pet.pokeTimer = setTimeout(() => {
+      if (pet.state === 'poke') setState(pet, 'idle');
+    }, POKE_MAX_MS);
+  }
+}
+
+function touch(pet) {
+  if (!pet.layers) return;
+  clearTimeout(pet.sleepTimer);
+  clearTimeout(pet.drowseTimer);
+  if (pet.state === 'sleep' || pet.state === 'drowse') setState(pet, 'idle');
+  /* 一分钟先打哈欠，哈欠打完自动接着睡（ended 里接），三分钟直接睡 */
+  pet.drowseTimer = setTimeout(() => {
+    if (!pet.dragging && pet.state === 'idle') setState(pet, 'drowse');
+  }, DROWSE_AFTER_MS);
+  pet.sleepTimer = setTimeout(() => {
+    if (!pet.dragging && pet.state !== 'poke') setState(pet, 'sleep');
+  }, SLEEP_AFTER_MS);
+}
+
+/* ---------------- 交互 ---------------- */
+
+function onDown(pet, e) {
   if (e.button !== 0) return;
-  const r = el.getBoundingClientRect();
-  drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY, moved: false };
-  el.classList.add('is-dragging');
-  try { el.setPointerCapture(e.pointerId); } catch { /* 合成事件没有真实指针 */ }
+  const r = pet.el.getBoundingClientRect();
+  pet.drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY, moved: false };
+  pet.dragging = true;
+  pet.el.classList.add('is-dragging');
+  try { pet.el.setPointerCapture(e.pointerId); } catch { /* 合成事件没有真实指针 */ }
+  clearTimeout(pet.sleepTimer);
+  clearTimeout(pet.drowseTimer);
+  if (pet.layers) setState(pet, 'drag', true);
   e.preventDefault();
 }
 
-function onMove(e) {
-  if (!drag) return;
-  if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > CLICK_SLOP) drag.moved = true;
-  const p = clamp(e.clientX - drag.dx, e.clientY - drag.dy);
-  el.style.left = p.x + 'px';
-  el.style.top = p.y + 'px';
+function onMove(pet, e) {
+  if (!pet.drag) return;
+  const d = pet.drag;
+  if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > CLICK_SLOP) d.moved = true;
+  const p = clampPos(e.clientX - d.dx, e.clientY - d.dy);
+  pet.pos = p;
+  pet.el.style.left = p.x + 'px';
+  pet.el.style.top = p.y + 'px';
 }
 
-function onUp(e) {
-  if (!drag) return;
-  const moved = drag.moved;
-  drag = null;
-  el.classList.remove('is-dragging');
+function onUp(pet, e) {
+  if (!pet.drag) return;
+  const moved = pet.drag.moved;
+  pet.drag = null;
+  pet.dragging = false;
+  pet.el.classList.remove('is-dragging');
 
-  const r = el.getBoundingClientRect();
-  const seat = perch(r.left + r.width / 2, r.bottom - 6);
+  const r = pet.el.getBoundingClientRect();
+  const seat = perch(pet, r.left + r.width / 2, r.bottom - 6);
   if (seat) {
-    el.style.left = seat.x + 'px';
-    el.style.top = seat.y + 'px';
+    pet.pos = seat;
+    pet.el.style.left = seat.x + 'px';
+    pet.el.style.top = seat.y + 'px';
   }
-  const fin = el.getBoundingClientRect();
-  savePos(fin.left, fin.top);
+  const fin = pet.el.getBoundingClientRect();
+  persistPos(pet.id, fin.left, fin.top);
 
   if (!moved) {
-    say(planLine());
-    el.classList.add('is-poked');
-    setTimeout(() => el.classList.remove('is-poked'), 420);
+    if (pet.layers) setState(pet, 'poke', true);
+    say(pet, planLine());
+    if (!pet.layers) {
+      pet.el.classList.add('is-poked');
+      setTimeout(() => pet.el.classList.remove('is-poked'), 420);
+    }
   } else if (seat) {
-    el.classList.add('is-perched');
-    setTimeout(() => el.classList.remove('is-perched'), 600);
+    pet.el.classList.add('is-perched');
+    setTimeout(() => pet.el.classList.remove('is-perched'), 600);
+  }
+  if (pet.layers) {
+    if (moved) setState(pet, 'idle', true);
+    touch(pet);
   }
 }
 
-function onDouble() {
-  say(reaction());
-  el.classList.remove('is-jumping');
-  void el.offsetWidth;
-  el.classList.add('is-jumping');
-  setTimeout(() => el.classList.remove('is-jumping'), 620);
+function onDouble(pet) {
+  if (!pet || pet.layers) return;   // 动画那只靠点击回应，不抢双击
+  say(pet, reaction());
+  pet.el.classList.remove('is-jumping');
+  void pet.el.offsetWidth;
+  pet.el.classList.add('is-jumping');
+  setTimeout(() => pet.el.classList.remove('is-jumping'), 620);
+}
+
+/* ---------------- 能力检测 ---------------- */
+
+let videoSupport = null;
+
+/** 浏览器能不能播带透明通道的 VP9 WebM（Safari 不行） */
+export function supportsVideo() {
+  if (videoSupport !== null) return videoSupport;
+  try {
+    const probe = document.createElement('video');
+    videoSupport = !!(probe.canPlayType && probe.canPlayType('video/webm; codecs="vp9"'));
+  } catch {
+    videoSupport = false;
+  }
+  return videoSupport;
+}
+
+/* 页面隐藏 / 窗口失焦：所有动画暂停，回来再续（省电，也不在后台空转解码） */
+function pauseLayers() {
+  for (const pet of pets) {
+    if (!pet.layers) continue;
+    for (const layer of pet.layers) {
+      try { layer.pause(); } catch { /* 已经停了 */ }
+    }
+  }
+}
+
+function resumeLayers() {
+  for (const pet of pets) {
+    if (!pet.layers || !pet.front || pet.el.hidden) continue;
+    const playing = pet.front.play();
+    if (playing && playing.catch) playing.catch(() => { /* 被拦就算了 */ });
+  }
+}
+
+/* 离屏就暂停：宠物被拖到看不见的地方时不再空转解码 */
+function watchOffscreen(el) {
+  if (typeof IntersectionObserver !== 'function') return;
+  try {
+    const io = new IntersectionObserver((entries) => {
+      for (const en of entries) {
+        const pet = pets.find(p => p.el === en.target);
+        if (!pet || !pet.layers) continue;
+        if (en.isIntersecting) {
+          if (pet.front && !pet.el.hidden) {
+            const playing = pet.front.play();
+            if (playing && playing.catch) playing.catch(() => { /* 被拦就算了 */ });
+          }
+        } else {
+          for (const layer of pet.layers) {
+            try { layer.pause(); } catch { /* 已经停了 */ }
+          }
+        }
+      }
+    }, { threshold: 0.1 });
+    io.observe(el);
+  } catch { /* 没有这个 API 就跳过，不影响主流程 */ }
+}
+
+/* ---------------- 创建实例 ---------------- */
+
+function createPet(entry) {
+  const skin = entry.skin;
+  const def = PET_SKINS[skin] || PET_SKINS.custom;
+  const useVideo = !!def.anims && supportsVideo();
+  const el = document.createElement('div');
+  el.className = 'pet';
+  el.id = skin === 'custom' ? 'pet' : `pet-${entry.id}`;
+  el.dataset.skin = skin;
+  el.dataset.petId = entry.id;
+  el.dataset.state = def.anims && !useVideo ? 'static' : 'idle';
+  el.setAttribute('role', 'button');
+  el.tabIndex = 0;
+  el.setAttribute('aria-label', skin === 'custom'
+    ? '桌面宠物：拖动可以移动，点击会说话，双击有反应'
+    : '大肥鱼：拖动可以移动，点一下会回应');
+
+  const bubbleId = skin === 'custom' ? 'pet-bubble' : `pet-${entry.id}-bubble`;
+  if (useVideo) {
+    el.innerHTML = `
+      <div class="pet-bubble" id="${bubbleId}"></div>
+      <div class="pet-body">
+        <video class="pet-video on" muted loop playsinline preload="auto" poster="${def.poster}"></video>
+        <video class="pet-video" muted loop playsinline preload="auto" poster="${def.poster}"></video>
+      </div>`;
+  } else {
+    /* 静态兜底：不支持 VP9 透明视频（比如 Safari）就用首帧图，绝不出现黑块 */
+    el.innerHTML = `
+      <div class="pet-bubble" id="${bubbleId}"></div>
+      <div class="pet-body"><img src="${def.poster}" alt="" draggable="false"></div>`;
+  }
+  root.appendChild(el);
+
+  const pet = {
+    id: entry.id,
+    skin,
+    el,
+    bubble: el.querySelector('.pet-bubble'),
+    layers: useVideo ? [...el.querySelectorAll('video')] : null,
+    front: null,
+    state: def.anims && !useVideo ? 'static' : 'idle',
+    dragging: false,
+    drag: null,
+    pos: { x: 0, y: 0 },
+    sleepTimer: 0,
+    drowseTimer: 0,
+    sayTimer: 0,
+    pokeTimer: 0,
+  };
+
+  if (pet.layers) {
+    pet.front = pet.layers[0];
+    pet.layers[0].src = `${def.dir}/${def.anims.idle}`;
+    const pr = pet.layers[0].play();
+    if (pr && pr.catch) pr.catch(() => { /* 无头环境可能被拦，状态机照样跑 */ });
+    for (const layer of pet.layers) {
+      layer.addEventListener('ended', () => {
+        if (layer !== pet.front) return;
+        if (pet.state === 'poke') setState(pet, 'idle');
+        else if (pet.state === 'drowse') setState(pet, 'sleep');
+      });
+    }
+  }
+
+  el.addEventListener('pointerdown', e => onDown(pet, e));
+  el.addEventListener('pointermove', e => onMove(pet, e));
+  el.addEventListener('pointerup', e => onUp(pet, e));
+  el.addEventListener('pointercancel', e => onUp(pet, e));
+  el.addEventListener('dblclick', () => onDouble(pet));
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    if (pet.layers) { setState(pet, 'poke', true); touch(pet); }
+    say(pet, planLine());
+  });
+
+  pets.push(pet);
+  applyTo(pet);
+  if (pet.layers) {
+    touch(pet);
+    watchOffscreen(el);
+  }
+  return pet;
+}
+
+/** 仅供测试：强制打开/关闭视频能力（null = 重新探测） */
+export function setVideoSupport(v) {
+  videoSupport = v === null ? null : !!v;
 }
 
 export function initPet() {
   root = document.getElementById('pet-root');
   if (!root) return;
+  root.innerHTML = '';
+  pets.length = 0;
 
-  root.innerHTML = `<div class="pet" id="pet" role="button" tabindex="0"
-      aria-label="桌面宠物：拖动可以移动，点击会说话，双击有反应">
-      <div class="pet-bubble" id="pet-bubble"></div>
-      <div class="pet-body"><img src="assets/pet/pet.png" alt="" draggable="false"></div>
-    </div>`;
+  const list = petSettings().list;
+  for (const entry of list) createPet(entry);
 
-  el = root.querySelector('#pet');
-  bubbleEl = root.querySelector('#pet-bubble');
-  apply();
+  const custom = pets.find(p => p.skin === 'custom');
+  if (custom && !custom.el.hidden) setTimeout(() => say(custom, '我回来啦'), 900);
 
-  el.addEventListener('pointerdown', onDown);
-  el.addEventListener('pointermove', onMove);
-  el.addEventListener('pointerup', onUp);
-  el.addEventListener('pointercancel', onUp);
-  el.addEventListener('dblclick', onDouble);
-  el.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); say(planLine()); }
+  window.addEventListener('resize', () => { for (const pet of pets) applyTo(pet); });
+
+  /* 页面隐藏 / 窗口失焦 → 全停；回来再续 */
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pauseLayers();
+    else resumeLayers();
   });
-  window.addEventListener('resize', apply);
-
-  if (!settingsPet().hidden) {
-    setTimeout(() => say('我回来啦'), 900);
-  }
+  window.addEventListener('blur', pauseLayers);
+  window.addEventListener('focus', resumeLayers);
 }
 
-/* 设置页改完显隐/位置后调用 */
+/* 设置页改完显隐/位置/大小后调用 */
 export function syncPet() {
-  apply();
+  for (const pet of pets) applyTo(pet);
 }
 
-/* 供设置页用 */
-export function showPet() {
-  store.update(s => { s.settings.pet = { ...(s.settings.pet || {}), hidden: false }; }, { silent: true });
-  apply();
-  say('我回来啦');
+/* ---------------- 供设置页用 ---------------- */
+
+export function setPetHidden(id, hidden) {
+  persistFlag(id, { hidden: !!hidden });
+  syncPet();
 }
 
-export function hidePet() {
-  store.update(s => { s.settings.pet = { ...(s.settings.pet || {}), hidden: true }; }, { silent: true });
-  apply();
+export function setPetScale(id, scale) {
+  persistFlag(id, { scale: clampScale(scale) });
+  syncPet();
 }
 
-export function resetPet() {
-  store.update(s => { s.settings.pet = { x: null, y: null, hidden: false }; }, { silent: true });
-  apply();
+export function showPet(id) {
+  if (id) { setPetHidden(id, false); return; }
+  store.update(s => {
+    const p = normalizePet(s.settings.pet);
+    p.list.forEach(e => { e.hidden = false; });
+    p.hidden = false;
+    s.settings.pet = p;
+  }, { silent: true });
+  syncPet();
+  const custom = pets.find(p => p.skin === 'custom');
+  if (custom) say(custom, '我回来啦');
+}
+
+export function hidePet(id) {
+  if (id) { setPetHidden(id, true); return; }
+  store.update(s => {
+    const p = normalizePet(s.settings.pet);
+    p.list.forEach(e => { e.hidden = true; });
+    p.hidden = true;
+    s.settings.pet = p;
+  }, { silent: true });
+  syncPet();
+}
+
+export function resetPet(id) {
+  store.update(s => {
+    const p = normalizePet(s.settings.pet);
+    p.list.forEach(e => {
+      if (id && e.id !== id) return;
+      e.x = null;
+      e.y = null;
+      e.hidden = false;
+    });
+    if (!id || id === 'custom') { p.x = null; p.y = null; p.hidden = false; }
+    s.settings.pet = p;
+  }, { silent: true });
+  syncPet();
 }

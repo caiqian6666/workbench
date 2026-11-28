@@ -4,7 +4,9 @@ import { store, COLLECTIONS, emptyState, normalize } from '../store.js';
 import { esc, today, fmtCN, nf, pad2 } from '../util.js';
 import { openModal, confirmDanger, toast } from '../ui.js';
 import { localUsage } from '../persist.js';
-import { showPet, hidePet, resetPet, syncPet } from '../pet.js';
+import { showPet, hidePet, resetPet, syncPet, setPetHidden, setPetScale, normalizePet } from '../pet.js';
+
+const PET_NAMES = { custom: '立绘', feiyu: '大肥鱼' };
 
 const LABELS = {
   dayPlans: '今日计划', todos: '待办', memos: '备忘',
@@ -75,6 +77,7 @@ function paint(el) {
   const theme = s.settings?.theme || 'auto';
   const totalItems = COLLECTIONS.reduce((a, c) => a + (s[c] || []).length, 0);
   const isLocal = store.mode === 'local';
+  const petList = normalizePet(s.settings?.pet).list;
 
   el.innerHTML = `<div class="view-inner">
     <div class="page-head">
@@ -149,15 +152,28 @@ function paint(el) {
         <div class="card-hd">
           <h3>桌面宠物</h3>
           <div class="spacer"></div>
-          <span class="hint">${pet && pet.hidden ? '已隐藏' : '在桌面上'}</span>
+          <span class="hint">${petList.filter(p => !p.hidden).length}/${petList.length} 只在桌面上</span>
         </div>
         <div class="card-bd">
-          <div class="flex flex-wrap gap-8">
+          <div class="pet-rows">
+            ${petList.map(p => `<div class="pet-row" data-pet="${esc(p.id)}">
+              <span class="pet-row-name">${esc(PET_NAMES[p.id] || p.id)}</span>
+              <span class="hint pet-row-state">${p.hidden ? '已隐藏' : '在桌面上'}</span>
+              <div class="spacer"></div>
+              <input class="pet-scale" type="range" min="70" max="140" step="5"
+                     value="${Math.round(p.scale * 100)}" data-act="pet-scale" data-id="${esc(p.id)}"
+                     aria-label="${esc(PET_NAMES[p.id] || p.id)}的大小">
+              <span class="mono text-xs pet-row-scale">${Math.round(p.scale * 100)}%</span>
+              <button class="btn btn-sm" type="button" data-act="pet-toggle" data-id="${esc(p.id)}">${p.hidden ? '显示' : '隐藏'}</button>
+            </div>`).join('')}
+          </div>
+          <div class="flex flex-wrap gap-8 mt-12">
+            <button class="btn" type="button" data-act="pet-show-all">两只都显示</button>
             <button class="btn" type="button" data-act="pet-show">显示宠物</button>
             <button class="btn" type="button" data-act="pet-hide">隐藏宠物</button>
             <button class="btn btn-ghost" type="button" data-act="pet-reset">回到原位</button>
           </div>
-          <p class="text-xs text-faint mt-12">可以直接拖动它；拖到卡片上边缘会停在卡片上。点一下会说话，双击有反应。位置记在数据里。</p>
+          <p class="text-xs text-faint mt-12">可以直接拖动它们；拖到卡片上边缘会停在卡片上。点一下会说话，双击有反应（大肥鱼是动画，会打瞌睡）。位置和大小都记在数据里。</p>
         </div>
       </section>
 
@@ -186,9 +202,32 @@ function paint(el) {
 
 function bind(el) {
   /* 桌面宠物 */
-  el.querySelectorAll('[data-act="pet-show"]').forEach(b => b.addEventListener('click', () => { showPet(); toast('宠物已显示'); }));
-  el.querySelectorAll('[data-act="pet-hide"]').forEach(b => b.addEventListener('click', () => { hidePet(); toast('宠物已隐藏'); }));
-  el.querySelectorAll('[data-act="pet-reset"]').forEach(b => b.addEventListener('click', () => { resetPet(); toast('宠物回到原位'); }));
+  el.querySelectorAll('[data-act="pet-show"]').forEach(b => b.addEventListener('click', () => { showPet(); toast('宠物已显示'); paint(el); }));
+  el.querySelectorAll('[data-act="pet-hide"]').forEach(b => b.addEventListener('click', () => { hidePet(); toast('宠物已隐藏'); paint(el); }));
+  el.querySelectorAll('[data-act="pet-show-all"]').forEach(b => b.addEventListener('click', () => { showPet(); toast('两只都回来了'); paint(el); }));
+  el.querySelectorAll('[data-act="pet-reset"]').forEach(b => b.addEventListener('click', () => { resetPet(); toast('宠物回到原位'); paint(el); }));
+
+  /* 单只：显隐 / 大小 */
+  el.querySelectorAll('[data-act="pet-toggle"]').forEach(b => b.addEventListener('click', () => {
+    const id = b.dataset.id;
+    const cfg = normalizePet(store.state.settings?.pet).list.find(p => p.id === id);
+    const nextHidden = !(cfg && cfg.hidden);
+    setPetHidden(id, nextHidden);
+    const row = b.closest('.pet-row');
+    b.textContent = nextHidden ? '显示' : '隐藏';
+    if (row) {
+      const state = row.querySelector('.pet-row-state');
+      if (state) state.textContent = nextHidden ? '已隐藏' : '在桌面上';
+    }
+    toast(nextHidden ? '已收起一只' : '放出来啦');
+  }));
+  el.querySelectorAll('[data-act="pet-scale"]').forEach(inp => inp.addEventListener('input', () => {
+    const id = inp.dataset.id;
+    setPetScale(id, Number(inp.value) / 100);
+    const row = inp.closest('.pet-row');
+    const label = row && row.querySelector('.pet-row-scale');
+    if (label) label.textContent = inp.value + '%';
+  }));
 
   /* 主题 */
   el.querySelectorAll('[data-act="theme"]').forEach(b => b.addEventListener('click', () => {
