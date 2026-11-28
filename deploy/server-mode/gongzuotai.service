@@ -1,0 +1,22 @@
+# 工作台 服务器模式数据服务（systemd 单元）
+# 用法：cp 到 /etc/systemd/system/gongzuotai.service 后：
+#   systemctl daemon-reload
+#   systemctl enable --now gongzuotai
+#   systemctl status gongzuotai
+
+[Unit]
+Description=Gongzuotai data service (workbench server mode)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/gongzuotai/server.py --dir /var/lib/gongzuotai --port 8788
+Restart=on-failure
+RestartSec=3
+User=root
+Group=root
+# 若想用非 root 用户，把上面两行改成 nobody 并执行：
+#   chown -R nobody:nobody /var/lib/gongzuotai
+
+[Install]
+WantedBy=multi-user.target
