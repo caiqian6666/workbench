@@ -17,12 +17,14 @@ const SNAP = 56;            // 离卡片顶边多近就吸附上去
 const CLICK_SLOP = 6;       // 移动超过这个距离算拖动，不算点击
 const FADE_MS = 200;        // 动画切换的交叉淡入时长
 const POKE_MAX_MS = 3800;   // 点击回应最多演这么久（素材本身是 10 秒整段，不截会显得卡住）
+const WAKE_MAX_MS = 3200;   // 被叫醒时起来的那一段最多演这么久
 const DROWSE_AFTER_MS = 60 * 1000;      // 静止一分钟先打个哈欠
 const SLEEP_AFTER_MS = 3 * 60 * 1000;   // 静止三分钟才睡着
 const SCALE_MIN = 0.7;
 const SCALE_MAX = 1.4;
 
-/* 皮肤表：anims 为 null 就是静态立绘（<img>），否则用 <video> 播动画 */
+/* 皮肤表：anims 为 null 就是静态立绘（<img>），否则用 <video> 播动画；
+   anims 的值是数组时随机挑一段（点击回应有好几套）。 */
 export const PET_SKINS = {
   custom: { poster: 'assets/pet/pet.png', anims: null },
   feiyu: {
@@ -30,17 +32,19 @@ export const PET_SKINS = {
     dir: 'assets/pet/feiyu',
     anims: {
       idle: 'idle.webm',
-      poke: 'poke.webm',
+      poke: ['poke.webm', 'poke2.webm'],
       drag: 'drag.webm',
       drowse: 'drowse.webm',
       sleep: 'sleep.webm',
+      wake: 'wake.webm',
     },
+    memes: ['可爱.png', '压力一只大肥鱼.png', '厉害了我的鲸.png'],
   },
 };
 
-/* 状态机优先级：drag > poke > sleep > drowse > idle（只挡自动降级，用户主动触发走 force） */
-const STATE_RANK = { idle: 0, drowse: 1, sleep: 2, poke: 3, drag: 4 };
-const LOOPING = { idle: true, sleep: true, drag: true, poke: false, drowse: false };
+/* 状态机优先级：drag > poke > wake > sleep > drowse > idle（只挡自动降级，用户主动触发走 force） */
+const STATE_RANK = { idle: 0, drowse: 1, sleep: 2, wake: 3, poke: 4, drag: 5 };
+const LOOPING = { idle: true, sleep: true, drag: true, poke: false, drowse: false, wake: false };
 
 const DEFAULT_ENTRIES = [
   { id: 'custom', skin: 'custom', x: null, y: null, hidden: false, scale: 1 },
@@ -205,7 +209,9 @@ function setState(pet, next, force = false) {
   const from = pet.front;
   const to = pet.layers.find(l => l !== from);
   to.loop = !!LOOPING[next];
-  to.src = `${PET_SKINS[pet.skin].dir}/${PET_SKINS[pet.skin].anims[next]}`;
+  const animDef = PET_SKINS[pet.skin].anims[next];
+  const file = Array.isArray(animDef) ? animDef[(Math.random() * animDef.length) | 0] : animDef;
+  to.src = `${PET_SKINS[pet.skin].dir}/${file}`;
   try { to.currentTime = 0; } catch { /* 还没 metadata */ }
   to.classList.add('on');
   const playing = to.play();
@@ -213,15 +219,18 @@ function setState(pet, next, force = false) {
 
   pet.front = to;
   setTimeout(() => {
+    /* 连续快速切状态时，这一层可能又被当成新前台了：别把它摘下去 */
+    if (pet.front === from) return;
     from.classList.remove('on');
     try { from.pause(); } catch { /* 已经停了 */ }
   }, FADE_MS);
 
   clearTimeout(pet.pokeTimer);
-  if (next === 'poke') {
+  if (next === 'poke' || next === 'wake') {
+    const cap = next === 'wake' ? WAKE_MAX_MS : POKE_MAX_MS;
     pet.pokeTimer = setTimeout(() => {
-      if (pet.state === 'poke') setState(pet, 'idle');
-    }, POKE_MAX_MS);
+      if (pet.state === next) setState(pet, 'idle');
+    }, cap);
   }
 }
 
@@ -250,7 +259,9 @@ function onDown(pet, e) {
   try { pet.el.setPointerCapture(e.pointerId); } catch { /* 合成事件没有真实指针 */ }
   clearTimeout(pet.sleepTimer);
   clearTimeout(pet.drowseTimer);
-  if (pet.layers) setState(pet, 'drag', true);
+  /* 睡着的时候先不切成拖动：点一下是叫醒，真拖动了再醒过来跟着走 */
+  pet.drag.fromSleep = pet.state === 'sleep';
+  if (pet.layers && !pet.drag.fromSleep) setState(pet, 'drag', true);
   e.preventDefault();
 }
 
@@ -258,6 +269,10 @@ function onMove(pet, e) {
   if (!pet.drag) return;
   const d = pet.drag;
   if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > CLICK_SLOP) d.moved = true;
+  if (pet.layers && d.moved && d.fromSleep) {
+    d.fromSleep = false;
+    setState(pet, 'drag', true);   // 睡着被拖走：先醒过来再跟着拖
+  }
   const p = clampPos(e.clientX - d.dx, e.clientY - d.dy);
   pet.pos = p;
   pet.el.style.left = p.x + 'px';
@@ -267,6 +282,7 @@ function onMove(pet, e) {
 function onUp(pet, e) {
   if (!pet.drag) return;
   const moved = pet.drag.moved;
+  const fromSleep = pet.drag.fromSleep;
   pet.drag = null;
   pet.dragging = false;
   pet.el.classList.remove('is-dragging');
@@ -282,9 +298,16 @@ function onUp(pet, e) {
   persistPos(pet.id, fin.left, fin.top);
 
   if (!moved) {
-    if (pet.layers) setState(pet, 'poke', true);
-    say(pet, planLine());
-    if (!pet.layers) {
+    if (pet.layers) {
+      if (fromSleep) {
+        setState(pet, 'wake', true);            // 睡着被点：先伸懒腰起来
+        say(pet, '我醒啦…');
+      } else {
+        setState(pet, 'poke', true);            // 清醒时点一下：随机一套回应
+        say(pet, planLine());
+      }
+    } else {
+      say(pet, planLine());
       pet.el.classList.add('is-poked');
       setTimeout(() => pet.el.classList.remove('is-poked'), 420);
     }
@@ -293,18 +316,40 @@ function onUp(pet, e) {
     setTimeout(() => pet.el.classList.remove('is-perched'), 600);
   }
   if (pet.layers) {
-    if (moved) setState(pet, 'idle', true);
+    if (moved) setState(pet, fromSleep ? 'wake' : 'idle', true);
     touch(pet);
   }
 }
 
+/* 双击：立绘跳一下；大肥鱼抛一张表情包 */
 function onDouble(pet) {
-  if (!pet || pet.layers) return;   // 动画那只靠点击回应，不抢双击
+  if (!pet) return;
+  if (pet.layers) {
+    showMeme(pet);
+    say(pet, reaction());
+    return;
+  }
   say(pet, reaction());
   pet.el.classList.remove('is-jumping');
   void pet.el.offsetWidth;
   pet.el.classList.add('is-jumping');
   setTimeout(() => pet.el.classList.remove('is-jumping'), 620);
+}
+
+/** 抛表情包：随机抽一张，从头顶弹出来转着飘走 */
+function showMeme(pet) {
+  if (!pet) return;
+  const memes = (PET_SKINS[pet.skin] && PET_SKINS[pet.skin].memes) || [];
+  if (!memes.length) return;
+  clearTimeout(pet.memeTimer);
+  pet.el.querySelectorAll('.pet-meme').forEach(n => n.remove());
+  const img = document.createElement('img');
+  img.className = 'pet-meme';
+  img.alt = '表情包';
+  img.src = `${PET_SKINS[pet.skin].dir}/memes/${memes[(Math.random() * memes.length) | 0]}`;
+  img.style.setProperty('--rot', `${((Math.random() * 24) - 12).toFixed(0)}deg`);
+  pet.el.appendChild(img);
+  pet.memeTimer = setTimeout(() => img.remove(), 2400);
 }
 
 /* ---------------- 能力检测 ---------------- */
@@ -414,6 +459,7 @@ function createPet(entry) {
     drowseTimer: 0,
     sayTimer: 0,
     pokeTimer: 0,
+    memeTimer: 0,
   };
 
   if (pet.layers) {
@@ -426,6 +472,7 @@ function createPet(entry) {
         if (layer !== pet.front) return;
         if (pet.state === 'poke') setState(pet, 'idle');
         else if (pet.state === 'drowse') setState(pet, 'sleep');
+        else if (pet.state === 'wake') setState(pet, 'idle');
       });
     }
   }
@@ -454,6 +501,12 @@ function createPet(entry) {
 /** 仅供测试：强制打开/关闭视频能力（null = 重新探测） */
 export function setVideoSupport(v) {
   videoSupport = v === null ? null : !!v;
+}
+
+/** 仅供测试：把某只宠物直接切到指定状态（比如强制睡着，用来验「点醒」） */
+export function debugSetPetState(id, state) {
+  const pet = pets.find(p => p.id === id);
+  if (pet && pet.layers) setState(pet, state, true);
 }
 
 export function initPet() {

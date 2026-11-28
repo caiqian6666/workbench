@@ -15,12 +15,12 @@ const runSuite = async (name, minChecks) => {
 };
 
 describe('M12 · 大肥鱼素材', () => {
-  test('五段动画与静态兜底都能用', async () => {
-    await runSuite('pet-assets', 18);
+  test('七段动画与静态兜底都能用', async () => {
+    await runSuite('pet-assets', 22);
   });
 
-  test('播放层与状态机（idle / poke / drag）', async () => {
-    await runSuite('pet-anim', 16);
+  test('播放层与状态机（idle / poke / drag / wake / 表情包）', async () => {
+    await runSuite('pet-anim', 22);
   });
 
   test('多实例 / 大小 / 设置页 / 旧数据迁移', async () => {

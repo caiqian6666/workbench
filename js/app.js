@@ -4,7 +4,7 @@ import { store } from './store.js';
 import { hhmm, fmtFullCN } from './util.js';
 import { toast } from './ui.js';
 import { initAmbient } from './ambient.js';
-import { initPet, normalizePet, syncPet, setPetHidden, setPetScale, setVideoSupport, PET_SKINS } from './pet.js';
+import { initPet, normalizePet, syncPet, setPetHidden, setPetScale, setVideoSupport, debugSetPetState, PET_SKINS } from './pet.js';
 import home from './views/home.js';
 import plan from './views/plan.js';
 import media from './views/media.js';
@@ -392,7 +392,7 @@ async function boot() {
   // 供自动化测试与排查使用
   window.__wb = {
     store, render, refresh, applyTheme, mode: store.mode,
-    pet: { initPet, normalizePet, syncPet, setPetHidden, setPetScale, setVideoSupport, PET_SKINS },
+    pet: { initPet, normalizePet, syncPet, setPetHidden, setPetScale, setVideoSupport, debugSetPetState, PET_SKINS },
   };
 }
 

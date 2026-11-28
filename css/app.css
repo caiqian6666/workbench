@@ -869,8 +869,27 @@ a.card:hover, .card.hoverable:hover { border-color: var(--line-strong); box-shad
   width: 8px; height: 8px; transform: translate(-50%, -5px) rotate(45deg);
   background: inherit; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
 }
+/* 双击抛出的表情包：从头顶弹出、转一点、往上飘走 */
+.pet-meme {
+  position: absolute; bottom: calc(100% + 34px); left: 50%;
+  width: 96px; height: auto;
+  transform: translate(-50%, 0) rotate(var(--rot, 0deg));
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-2);
+  background: var(--surface-solid, #10151c);
+  pointer-events: none;
+  animation: memePop 2.3s var(--ease) forwards;
+}
+@keyframes memePop {
+  0%   { opacity: 0; transform: translate(-50%, 16px) scale(.4) rotate(var(--rot, 0deg)); }
+  12%  { opacity: 1; transform: translate(-50%, 0) scale(1.06) rotate(var(--rot, 0deg)); }
+  70%  { opacity: 1; transform: translate(-50%, -52px) scale(1) rotate(var(--rot, 0deg)); }
+  100% { opacity: 0; transform: translate(-50%, -104px) scale(.94) rotate(var(--rot, 0deg)); }
+}
 @media (prefers-reduced-motion: reduce) {
   .pet-body, .pet.is-poked .pet-body, .pet.is-jumping .pet-body, .pet.is-perched .pet-body { animation: none; }
+  .pet-meme { animation-duration: .4s; }
 }
 @media (max-width: 860px) {
   .pet { --pet-h: 110px; }
