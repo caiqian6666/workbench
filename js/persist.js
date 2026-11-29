@@ -7,6 +7,46 @@
 export const API_PATH = '/api/state';
 export const LOCAL_KEY = 'workbench.state.v1';
 
+/** 服务器要求登录但当前会话无效（未登录 / 会话过期） */
+export class AuthRequiredError extends Error {
+  constructor(message = '需要登录') {
+    super(message);
+    this.name = 'AuthRequiredError';
+  }
+}
+
+/** 会话与登录开关（serve.ps1 没有 /api/session，返回 404 → 视为未启用登录） */
+export async function fetchSession(apiBase = '') {
+  try {
+    const res = await fetch(apiBase + '/api/session', { cache: 'no-store' });
+    if (!res.ok) return { loginEnabled: false, loggedIn: true };
+    const j = await res.json().catch(() => null);
+    return {
+      loginEnabled: !!(j && j.loginEnabled),
+      loggedIn: !!(j && j.loggedIn),
+    };
+  } catch {
+    return { loginEnabled: false, loggedIn: true };
+  }
+}
+
+export async function login(apiBase = '', password) {
+  const res = await fetch(apiBase + '/api/login', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ password }),
+    cache: 'no-store',
+  });
+  let json = {};
+  try { json = await res.json(); } catch { /* 非 JSON */ }
+  if (!res.ok || json.ok === false) throw new Error(json.error || `HTTP ${res.status}`);
+  return true;
+}
+
+export async function logout(apiBase = '') {
+  try { await fetch(apiBase + '/api/logout', { method: 'POST', cache: 'no-store' }); } catch { /* 尽力而为 */ }
+}
+
 export function isLocalStorageUsable() {
   try {
     const k = '__wb_probe__';
@@ -34,7 +74,9 @@ export async function loadState(apiBase = '') {
 
   if (mode === 'server') {
     const res = await fetch(apiBase + API_PATH, { cache: 'no-store' });
-    const json = await res.json();
+    if (res.status === 401) throw new AuthRequiredError();
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
     return { mode, data: json.data ?? null, brokenBackup: json.brokenBackup || null };
   }
 
@@ -68,7 +110,8 @@ export async function saveState(apiBase = '', state) {
       cache: 'no-store',
     });
     let json = {};
-    try { json = await res.json(); } catch { }
+    try { json = await res.json(); } catch { /* 非 JSON */ }
+    if (res.status === 401) throw new AuthRequiredError();
     if (!res.ok || json.ok === false) throw new Error(json.error || `HTTP ${res.status}`);
     return { mode, savedAt: json.savedAt || new Date().toISOString() };
   }

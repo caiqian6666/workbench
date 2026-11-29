@@ -5,6 +5,7 @@ import { esc, today, fmtCN, nf, pad2 } from '../util.js';
 import { openModal, confirmDanger, toast } from '../ui.js';
 import { localUsage } from '../persist.js';
 import { showPet, hidePet, resetPet, syncPet, setPetHidden, setPetScale, normalizePet } from '../pet.js';
+import { getAuthInfo, logoutAndReload } from '../auth.js';
 
 const PET_NAMES = { custom: '立绘', feiyu: '大肥鱼' };
 
@@ -78,6 +79,8 @@ function paint(el) {
   const totalItems = COLLECTIONS.reduce((a, c) => a + (s[c] || []).length, 0);
   const isLocal = store.mode === 'local';
   const petList = normalizePet(s.settings?.pet).list;
+  const auth = getAuthInfo();
+  const canLogout = store.mode === 'server' && !!auth && !!auth.loginEnabled;
 
   el.innerHTML = `<div class="view-inner">
     <div class="page-head">
@@ -117,6 +120,7 @@ function paint(el) {
         ${isLocal ? '' : `<div class="card-ft flex gap-8">
           <button class="btn" type="button" data-act="copy-path">复制数据文件路径</button>
           <button class="btn" type="button" data-act="open-folder">打开数据文件夹</button>
+          ${canLogout ? '<button class="btn btn-ghost" type="button" data-act="logout">退出登录</button>' : ''}
         </div>`}
       </section>
 
@@ -201,6 +205,9 @@ function paint(el) {
 }
 
 function bind(el) {
+  /* 登录 */
+  el.querySelectorAll('[data-act="logout"]').forEach(b => b.addEventListener('click', () => { logoutAndReload(); }));
+
   /* 桌面宠物 */
   el.querySelectorAll('[data-act="pet-show"]').forEach(b => b.addEventListener('click', () => { showPet(); toast('宠物已显示'); paint(el); }));
   el.querySelectorAll('[data-act="pet-hide"]').forEach(b => b.addEventListener('click', () => { hidePet(); toast('宠物已隐藏'); paint(el); }));

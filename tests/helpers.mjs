@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 export const ROOT = path.resolve(import.meta.dirname, '..');
 export const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+export const PYTHON = 'C:\\Users\\1\\.dsh\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\python\\python.exe';
 const PS = 'powershell.exe';
 
 /**
@@ -71,6 +72,30 @@ export async function startServer({ port = 8788, dataDir } = {}) {
 export function stopServer(server) {
   if (!server) return;
   try { server.child.kill(); } catch { }
+}
+
+/** 启动 Python 版服务器（server.py；password 传入即启用登录），返回同款句柄 */
+export async function startPythonServer({ port = 8847, password = null } = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'wb-pysrv-'));
+  const child = spawn(
+    PYTHON,
+    [path.join(ROOT, 'deploy', 'server-mode', 'server.py'),
+     '--dir', dir, '--port', String(port), '--web', ROOT],
+    {
+      cwd: ROOT, stdio: 'ignore', windowsHide: true,
+      env: { ...process.env, ...(password ? { GZT_PASSWORD: password } : {}) },
+    }
+  );
+  const base = `http://127.0.0.1:${port}`;
+  for (let i = 0; i < 100; i++) {
+    try {
+      const r = await httpFetch(`${base}/api/meta`);
+      if (r.status === 200) return { child, base, dir, port };
+    } catch { /* 还没起来 */ }
+    await delay(150);
+  }
+  try { child.kill(); } catch { }
+  throw new Error(`Python 服务未能在端口 ${port} 启动`);
 }
 
 /** 等一小会儿，让服务端的文件写入落盘 */

@@ -4,6 +4,7 @@ import { store } from './store.js';
 import { hhmm, fmtFullCN } from './util.js';
 import { toast } from './ui.js';
 import { initAmbient } from './ambient.js';
+import { showLogin, refreshAuthInfo } from './auth.js';
 import { initPet, normalizePet, syncPet, setPetHidden, setPetScale, setVideoSupport, debugSetPetState, PET_SKINS } from './pet.js';
 import home from './views/home.js';
 import plan from './views/plan.js';
@@ -250,6 +251,11 @@ function initSaveIndicator() {
       fadeTimer = setTimeout(() => { el.dataset.state = 'idle'; }, 2000);
     }
     if (status === 'error') {
+      /* 会话过期/被踢：别让用户对着数据干着急，直接弹登录 */
+      if (/登录|401/.test(error || '')) {
+        showLogin(() => location.reload());
+        return;
+      }
       showAlert(`数据没能写入文件：${error || '未知错误'}（内容还在页面上，可重试）`, {
         action: { label: '重试', run: () => store.flush() },
       });
@@ -290,12 +296,19 @@ async function boot() {
   try {
     await store.load();
   } catch (e) {
+    if (e && e.name === 'AuthRequiredError') {
+      /* 服务器要求登录：弹登录页，登录成功后整页刷新接着启动 */
+      showLogin(() => location.reload());
+      return;
+    }
     console.error(e);
     store.state = null;
     render();
     showAlert('读不到数据文件，请确认服务窗口还在运行，然后点「重试」。');
     return;
   }
+
+  refreshAuthInfo();   // 暖一下登录状态缓存（设置页的「退出登录」按钮要用）
 
   applyTheme(store.state.settings?.theme || 'dark');
   initSaveIndicator();
