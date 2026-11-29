@@ -88,13 +88,30 @@ class GongzuotaiServer:
         self.web_dir = os.path.abspath(web_dir) if web_dir else None
         os.makedirs(self.data_dir, exist_ok=True)
         os.makedirs(self.backup_dir, exist_ok=True)
-        self.sessions = {}                       # token -> 过期时间戳
+        self.sessions = {}                       # token -> 过期时间戳（落盘，重启不掉登录）
+        self.sessions_file = os.path.join(self.data_dir, "sessions.json")
         self.fails = {}                          # ip -> [次数, 锁定截止时间戳]
         self._pw_salt = None                     # GZT_PASSWORD 内存模式
         self._pw_hash = None
+        self._load_sessions()
         env_pw = os.environ.get("GZT_PASSWORD")
         if env_pw:
             self._set_password_in_memory(env_pw)
+
+    # ---- 会话持久化 ----
+    def _load_sessions(self):
+        try:
+            with open(self.sessions_file, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+            self.sessions = {k: float(v) for k, v in raw.items() if isinstance(v, (int, float))}
+        except Exception:
+            self.sessions = {}
+
+    def _save_sessions(self):
+        tmp = self.sessions_file + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.sessions, f)
+        os.replace(tmp, self.sessions_file)
 
     # ---- 密码 ----
     @staticmethod
@@ -139,13 +156,17 @@ class GongzuotaiServer:
     # ---- 会话 ----
     def _clean_sessions(self):
         now = time.time()
+        before = len(self.sessions)
         for t in [t for t, exp in self.sessions.items() if exp < now]:
             self.sessions.pop(t, None)
+        if len(self.sessions) != before:
+            self._save_sessions()
 
     def create_session(self):
         self._clean_sessions()
         token = secrets.token_hex(32)
         self.sessions[token] = time.time() + SESSION_TTL
+        self._save_sessions()
         return token
 
     def valid_session(self, token):
@@ -153,7 +174,9 @@ class GongzuotaiServer:
         return bool(token) and self.sessions.get(token, 0) > time.time()
 
     def drop_session(self, token):
-        self.sessions.pop(token, None)
+        if token in self.sessions:
+            self.sessions.pop(token, None)
+            self._save_sessions()
 
     # ---- 登录节流 ----
     def check_throttle(self, ip):

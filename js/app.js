@@ -325,8 +325,15 @@ async function boot() {
       saveBtn.classList.add('busy');
       try {
         await store.flush();
-        if (store.status === 'error') toast('保存失败：' + (store.error || '未知错误'));
-        else toast('已保存到 data.json');
+        if (store.status === 'error') {
+          if (/登录|401/.test(store.error || '')) {
+            showLogin(() => location.reload());
+          } else {
+            toast('保存失败：' + (store.error || '未知错误'));
+          }
+        } else {
+          toast('已保存到 data.json');
+        }
       } finally {
         saveBtn.classList.remove('busy');
         setTimeout(() => saveBtn.classList.remove('done'), 900);
